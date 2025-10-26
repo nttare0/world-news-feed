@@ -1,20 +1,42 @@
-import { Menu, Search } from "lucide-react";
+import { Menu, Search, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Link } from "react-router-dom";
 
 export const Header = () => {
   return (
-    <header className="border-b bg-card sticky top-0 z-50">
+    <header className="border-b bg-card sticky top-0 z-50 shadow-sm">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center gap-8">
-            <h1 className="text-2xl font-bold text-primary">GlobalNews</h1>
+            <Link to="/">
+              <h1 className="text-2xl font-bold text-primary cursor-pointer hover:opacity-80 transition-opacity">
+                GlobalNews
+              </h1>
+            </Link>
             <nav className="hidden md:flex items-center gap-6">
-              <a href="#" className="text-sm font-medium hover:text-primary transition-colors">World</a>
-              <a href="#" className="text-sm font-medium hover:text-primary transition-colors">Politics</a>
-              <a href="#" className="text-sm font-medium hover:text-primary transition-colors">Sports</a>
-              <a href="#" className="text-sm font-medium hover:text-primary transition-colors">Technology</a>
-              <a href="#" className="text-sm font-medium hover:text-primary transition-colors">Business</a>
+              <Link to="/" className="text-sm font-medium hover:text-primary transition-colors">
+                Home
+              </Link>
+              <Link to="/latest" className="text-sm font-medium hover:text-primary transition-colors">
+                Latest
+              </Link>
+              <a href="#world" className="text-sm font-medium hover:text-primary transition-colors">
+                World
+              </a>
+              <a href="#politics" className="text-sm font-medium hover:text-primary transition-colors">
+                Politics
+              </a>
+              <a href="#sports" className="text-sm font-medium hover:text-primary transition-colors">
+                Sports
+              </a>
+              <a href="#technology" className="text-sm font-medium hover:text-primary transition-colors">
+                Technology
+              </a>
+              <a href="#video" className="text-sm font-medium hover:text-primary transition-colors flex items-center gap-1">
+                <Video className="h-3 w-3" />
+                Video
+              </a>
             </nav>
           </div>
           
