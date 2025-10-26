@@ -1,15 +1,7 @@
 import { ArticleCard } from "./ArticleCard";
 import { Button } from "@/components/ui/button";
 import { ChevronRight } from "lucide-react";
-
-interface Article {
-  title: string;
-  description: string;
-  category: string;
-  author: string;
-  time: string;
-  image: string;
-}
+import { Article } from "@/lib/supabase";
 
 interface CategorySectionProps {
   title: string;
@@ -26,12 +18,18 @@ export const CategorySection = ({ title, articles }: CategorySectionProps) => {
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
-      
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {articles.map((article, index) => (
           <ArticleCard
-            key={index}
-            {...article}
+            key={article.id}
+            title={article.title}
+            description={article.description}
+            category={article.categories?.name || ''}
+            author={article.authors?.name || ''}
+            time={article.published_at}
+            image={article.image_url}
+            slug={article.slug}
             featured={index === 0}
           />
         ))}

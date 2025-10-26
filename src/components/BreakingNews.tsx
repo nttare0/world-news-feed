@@ -1,6 +1,17 @@
 import { AlertCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getBreakingNews } from "@/services/articles";
 
 export const BreakingNews = () => {
+  const { data: breakingNews } = useQuery({
+    queryKey: ['breaking-news'],
+    queryFn: getBreakingNews,
+  });
+
+  if (!breakingNews || breakingNews.length === 0) return null;
+
+  const newsText = breakingNews.map(article => article.title).join(' • ');
+
   return (
     <div className="bg-destructive text-destructive-foreground py-2">
       <div className="container mx-auto px-4">
@@ -11,7 +22,7 @@ export const BreakingNews = () => {
           </div>
           <div className="animate-scroll whitespace-nowrap">
             <span className="text-sm">
-              Major international climate summit reaches historic agreement • Global markets respond to economic policy changes • Technology sector sees breakthrough innovations
+              {newsText}
             </span>
           </div>
         </div>
