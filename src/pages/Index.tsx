@@ -200,7 +200,7 @@ const Index = () => {
         <div className="container mx-auto px-4">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
             <div>
-              <h3 className="font-bold mb-4">GlobalNews</h3>
+              <h3 className="font-bold mb-4">Ubuntu News</h3>
               <p className="text-sm text-muted-foreground">
                 Your trusted source for breaking news and in-depth coverage from around the world.
               </p>
@@ -233,7 +233,7 @@ const Index = () => {
             </div>
           </div>
           <div className="text-center text-sm text-muted-foreground border-t pt-8">
-            <p>© 2024 GlobalNews. Professional news coverage from around the world.</p>
+            <p>© 2025 Ubuntu News. Professional news coverage from around the world.</p>
           </div>
         </div>
       </footer>

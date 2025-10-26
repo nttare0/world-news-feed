@@ -11,7 +11,7 @@ export const Header = () => {
           <div className="flex items-center gap-8">
             <Link to="/">
               <h1 className="text-2xl font-bold text-primary cursor-pointer hover:opacity-80 transition-opacity">
-                GlobalNews
+                Ubuntu News
               </h1>
             </Link>
             <nav className="hidden md:flex items-center gap-6">
@@ -36,6 +36,9 @@ export const Header = () => {
               <a href="#video" className="text-sm font-medium hover:text-primary transition-colors flex items-center gap-1">
                 <Video className="h-3 w-3" />
                 Video
+              </a>
+              <a href="https://mark210.netlify.app/mark210" target="_blank" rel="noopener noreferrer" className="text-sm font-medium hover:text-primary transition-colors">
+                Visit Mark
               </a>
             </nav>
           </div>

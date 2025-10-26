@@ -157,7 +157,7 @@ const ArticleDetail = () => {
       
       <footer className="border-t py-8 bg-muted">
         <div className="container mx-auto px-4 text-center text-sm text-muted-foreground">
-          <p>© 2024 GlobalNews. Professional news coverage from around the world.</p>
+          <p>© 2025 Ubuntu News. Professional news coverage from around the world.</p>
         </div>
       </footer>
     </div>

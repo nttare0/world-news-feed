@@ -5,7 +5,7 @@ const trendingTopics = [
   "Climate Summit",
   "Global Markets",
   "Tech Innovation",
-  "Election 2024",
+  "Election 2025",
   "Sports Finals"
 ];
 
