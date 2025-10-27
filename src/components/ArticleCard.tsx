@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Link } from "react-router-dom";
 
 interface ArticleCardProps {
+  id?: string;
   title: string;
   description: string;
   category: string;
@@ -14,6 +15,7 @@ interface ArticleCardProps {
 }
 
 export const ArticleCard = ({ 
+  id,
   title, 
   description, 
   category, 
@@ -22,8 +24,10 @@ export const ArticleCard = ({
   image,
   featured = false 
 }: ArticleCardProps) => {
+  const articleId = id || '1';
+  
   return (
-    <Link to="/article/1" className="block">
+    <Link to={`/article/${articleId}`} className="block">
       <Card className={`overflow-hidden hover:shadow-xl transition-all duration-300 cursor-pointer group h-full ${
         featured ? 'md:col-span-2' : ''
       }`}>

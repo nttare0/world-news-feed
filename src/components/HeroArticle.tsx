@@ -1,15 +1,26 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import heroImage from "@/assets/hero-news.jpg";
+import { newsService } from '@/services/newsService';
 
 export const HeroArticle = () => {
+  const [featuredArticle, setFeaturedArticle] = useState<any>(null);
+
+  useEffect(() => {
+    const featured = newsService.getFeaturedArticles()[0];
+    setFeaturedArticle(featured);
+  }, []);
+
+  if (!featuredArticle) return null;
+
   return (
     <section className="relative h-[600px] overflow-hidden group cursor-pointer">
-      <a href="/article/1" className="block h-full">
+      <Link to={`/article/${featuredArticle.id}`} className="block h-full">
         <div className="absolute inset-0">
           <img 
-            src={heroImage}
-            alt="Featured news" 
+            src={featuredArticle.image}
+            alt={featuredArticle.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
@@ -21,21 +32,21 @@ export const HeroArticle = () => {
               Breaking News
             </Badge>
             <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-4 leading-tight group-hover:text-primary transition-colors">
-              Global Summit Reaches Historic Climate Agreement
+              {featuredArticle.title}
             </h2>
             <p className="text-lg md:text-xl text-muted-foreground mb-4 leading-relaxed">
-              World leaders unite in unprecedented commitment to reduce emissions and combat climate change, marking a turning point in international environmental policy.
+              {featuredArticle.description}
             </p>
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <span className="font-medium">By Sarah Johnson</span>
+              <span className="font-medium">By {featuredArticle.author}</span>
               <span className="flex items-center gap-1">
                 <Clock className="h-4 w-4" />
-                2 hours ago
+                {featuredArticle.time}
               </span>
             </div>
           </div>
         </div>
-      </a>
+      </Link>
     </section>
   );
 };
