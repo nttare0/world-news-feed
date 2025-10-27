@@ -1,7 +1,7 @@
-import { Menu, Search, Video } from "lucide-react";
+import { Menu, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Link } from "react-router-dom";
+import { SearchBar } from "@/components/SearchBar";
 
 export const Header = () => {
   return (
@@ -44,15 +44,8 @@ export const Header = () => {
           </div>
           
           <div className="flex items-center gap-4">
-            <div className="hidden sm:flex items-center gap-2">
-              <Input 
-                type="search" 
-                placeholder="Search news..." 
-                className="w-48 lg:w-64"
-              />
-              <Button size="icon" variant="ghost">
-                <Search className="h-4 w-4" />
-              </Button>
+            <div className="hidden sm:block">
+              <SearchBar />
             </div>
             <Button size="icon" variant="ghost" className="md:hidden">
               <Menu className="h-5 w-5" />

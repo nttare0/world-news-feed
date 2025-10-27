@@ -7,6 +7,7 @@ import Index from "./pages/Index";
 import LatestNews from "./pages/LatestNews";
 import ArticleDetail from "./pages/ArticleDetail";
 import Admin from "./pages/Admin";
+import Search from "./pages/Search";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -22,6 +23,7 @@ const App = () => (
           <Route path="/latest" element={<LatestNews />} />
           <Route path="/article/:id" element={<ArticleDetail />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/search" element={<Search />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

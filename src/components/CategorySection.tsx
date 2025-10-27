@@ -28,9 +28,10 @@ export const CategorySection = ({ title, articles }: CategorySectionProps) => {
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {articles.map((article, index) => (
+        {articles.map((article: any, index) => (
           <ArticleCard
-            key={index}
+            key={article.id || index}
+            id={article.id}
             {...article}
             featured={index === 0}
           />
