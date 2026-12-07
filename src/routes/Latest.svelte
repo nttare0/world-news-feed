@@ -10,8 +10,11 @@
   import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
 
   const { state: feedState, reload } = createSectionFeed("world");
+  const meta = describeRoute("/latest");
 
   let filter = $state("all");
   let visible = $state(12);
@@ -33,9 +36,7 @@
   ]);
 </script>
 
-<svelte:head>
-  <title>Latest headlines — Ubuntu News</title>
-</svelte:head>
+<Seo path="/latest" title={meta.title} description={meta.description} />
 
 <NewsHeader />
 <LiveTicker articles={all} />

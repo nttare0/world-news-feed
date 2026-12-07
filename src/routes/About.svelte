@@ -3,6 +3,10 @@
   import NewsFooter from "$lib/components/news/NewsFooter.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
+
+  const meta = describeRoute("/about");
 
   const stack = [
     {
@@ -50,9 +54,7 @@
   ];
 </script>
 
-<svelte:head>
-  <title>How Ubuntu News works</title>
-</svelte:head>
+<Seo path="/about" title={meta.title} description={meta.description} />
 
 <NewsHeader />
 

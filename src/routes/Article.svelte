@@ -13,6 +13,7 @@
   import { creditFor, imageFor, hydrateImages } from "$lib/stores/images.svelte.js";
   import { playableSource } from "$lib/stores/feeds.svelte.js";
   import { formatDate, formatDateTime, timeAgo } from "$lib/news/format.js";
+  import Seo from "$lib/components/news/Seo.svelte";
   import { sectionLabel } from "$lib/news/sections.js";
 
   let { id = "" } = $props();
@@ -31,6 +32,15 @@
   });
 
   const photoCredit = $derived(article ? creditFor(article) : null);
+
+  // Only absolute https images are valid for link previews; relative paths and
+  // signed CDN URLs fall back to the site card.
+  const shareImage = $derived(
+    (() => {
+      const candidate = article ? imageFor(article) : "";
+      return /^https:\/\//.test(candidate) ? candidate : undefined;
+    })(),
+  );
 
   const isVideo = $derived(article?.media === "video" || article?.kind === "video");
   let videoSrc = $state("");
@@ -90,17 +100,14 @@
   }
 </script>
 
-<svelte:head>
-  <title>{article ? `${article.title} — Ubuntu News` : "Story — Ubuntu News"}</title>
-  {#if article}
-    <meta name="description" content={article.summary || article.title} />
-    <meta property="og:title" content={article.title} />
-    <meta property="og:description" content={article.summary || article.title} />
-    {#if article.image}
-      <meta property="og:image" content={article.image} />
-    {/if}
-  {/if}
-</svelte:head>
+<Seo
+  path={`/article/${id}`}
+  type="article"
+  title={article ? `${article.title} — Ubuntu News` : "Story — Ubuntu News"}
+  description={article?.summary ||
+    `${article?.title || "This story"} — live coverage gathered from open news indexes, with photography and video, linking straight to the original publisher.`}
+  image={shareImage}
+/>
 
 <NewsHeader />
 

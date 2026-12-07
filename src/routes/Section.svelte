@@ -11,10 +11,13 @@
   import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
 
   let { slug = "world" } = $props();
 
-  const meta = $derived(SECTIONS.find((section) => section.slug === slug) ?? { label: slug, blurb: "" });
+  const section = $derived(SECTIONS.find((item) => item.slug === slug) ?? { slug, label: slug, blurb: "" });
+  const meta = $derived(describeRoute(`/section/${slug}`, { section: section.label }));
   // `App` re-mounts this component per route, so the slug is intentionally captured once.
   // svelte-ignore state_referenced_locally
   const { state: feedState, reload } = createSectionFeed(slug);
@@ -30,19 +33,17 @@
   });
 </script>
 
-<svelte:head>
-  <title>{meta.label} — Ubuntu News</title>
-</svelte:head>
+<Seo path={`/section/${slug}`} title={meta.title} description={meta.description} />
 
 <NewsHeader />
-<LiveTicker articles={articles} label="{meta.label} live" />
+<LiveTicker articles={articles} label="{section.label} live" />
 
 <main id="main" tabindex="-1" class="mx-auto w-full max-w-[80rem] px-4 sm:px-6">
   <div class="hairline flex flex-col gap-3 border-b py-6 sm:flex-row sm:items-end sm:justify-between">
     <div>
       <p class="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Section</p>
-      <h1 class="cn-font-heading mt-1 text-4xl font-semibold tracking-tight">{meta.label}</h1>
-      <p class="mt-1 max-w-[52ch] text-sm text-muted-foreground">{meta.blurb}</p>
+      <h1 class="cn-font-heading mt-1 text-4xl font-semibold tracking-tight">{section.label}</h1>
+      <p class="mt-1 max-w-[52ch] text-sm text-muted-foreground">{section.blurb}</p>
     </div>
     <div class="flex items-center gap-3">
       <LiveStatus updatedAt={feedState.updatedAt} loading={feedState.loading} />
@@ -91,10 +92,10 @@
         <div class="hairline mt-6 border-t pt-4">
           <SectionHeading title="Sections" />
           <ul class="mt-3 space-y-1.5 text-sm">
-            {#each SECTIONS.filter((section) => section.slug !== slug) as section (section.slug)}
+            {#each SECTIONS.filter((item) => item.slug !== slug) as item (item.slug)}
               <li>
-                <a href="#/section/{section.slug}" class="text-muted-foreground hover:text-brand">
-                  {section.label}
+                <a href="#/section/{item.slug}" class="text-muted-foreground hover:text-brand">
+                  {item.label}
                 </a>
               </li>
             {/each}

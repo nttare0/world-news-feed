@@ -9,6 +9,8 @@
   import FeedNotice from "$lib/components/news/FeedNotice.svelte";
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import VideoRail from "$lib/components/news/VideoRail.svelte";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createHomeFeed } from "$lib/stores/feeds.svelte.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
@@ -16,6 +18,7 @@
   import { sectionLabel } from "$lib/news/sections.js";
 
   const { state: feedState, reload } = createHomeFeed();
+  const meta = describeRoute("/");
 
   const feed = $derived(feedState.data);
   const world = $derived(feed?.world.articles ?? []);
@@ -48,9 +51,7 @@
   });
 </script>
 
-<svelte:head>
-  <title>Ubuntu News — World news, live</title>
-</svelte:head>
+<Seo path="/" title={meta.title} description={meta.description} />
 
 <NewsHeader />
 <LiveTicker articles={wire.length ? wire : world} />
