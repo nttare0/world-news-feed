@@ -40,13 +40,28 @@ export async function jsonFetch(url, { timeout = 12000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-      mode: "cors",
-      credentials: "omit",
-    });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    let response;
+    try {
+      response = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+        mode: "cors",
+        credentials: "omit",
+      });
+    } catch (error) {
+      // `fetch` rejects for two very different reasons and they used to look
+      // identical in the UI. An abort is a timeout; anything else is the
+      // request never completing (no network, DNS, CORS, or a blocker).
+      if (controller.signal.aborted) throw new Error("Request timed out");
+      throw new Error(
+        typeof navigator !== "undefined" && navigator.onLine === false
+          ? "You are offline"
+          : "Request did not complete — network, CORS or a blocker",
+      );
+    }
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`.trim());
+    }
     const text = await response.text();
     try {
       return JSON.parse(text);

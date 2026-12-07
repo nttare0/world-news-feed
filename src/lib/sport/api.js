@@ -801,12 +801,22 @@ export async function measureLatency(url, { samples = 3 } = {}) {
         cache: "no-store",
       });
       clearTimeout(timer);
-      if (!response.ok) throw new Error(`${response.status}`);
+      // Keep status codes and transport failures distinguishable. They used to
+      // collapse into the same string, so "503" could mean the server said 503
+      // or that nothing answered at all.
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.text();
       bytes += body.length;
       timings.push(performance.now() - started);
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : "failed");
+      const aborted = error instanceof DOMException && error.name === "AbortError";
+      errors.push(
+        aborted
+          ? "Timed out"
+          : error instanceof Error
+            ? error.message
+            : "Did not complete",
+      );
     }
   }
 

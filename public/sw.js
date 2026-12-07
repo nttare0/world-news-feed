@@ -13,7 +13,7 @@
  * makes a complete offline shell possible without a routing rewrite.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `ubuntu-news-shell-${VERSION}`;
 const ASSET_CACHE = `ubuntu-news-assets-${VERSION}`;
 
@@ -95,16 +95,15 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   // 1. Live data: network only. A stale score is worse than an error.
+  //
+  // A failed fetch is re-thrown, never dressed up as a response. This branch
+  // used to answer every failure with a synthetic 503 JSON body, which had two
+  // bad consequences: the caller could no longer tell "no network" from a real
+  // server error, and the scores page reported "503" for what was usually just
+  // a blocked or slow request. Letting the rejection through means the app sees
+  // the truth and can say "you are offline" itself.
   if (isLiveRequest(request.url)) {
-    event.respondWith(
-      fetch(request).catch(
-        () =>
-          new Response(
-            JSON.stringify({ offline: true, message: "You are offline. Live scores and headlines will resume when you reconnect." }),
-            { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
-          ),
-      ),
-    );
+    event.respondWith(fetch(request));
     return;
   }
 

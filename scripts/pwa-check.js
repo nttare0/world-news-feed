@@ -172,6 +172,26 @@ await test("the worker never caches live data", () => {
   ok(liveBranch > 0 && liveBranch < cacheOpen, "live requests bail out before the asset cache");
 });
 
+await test("a failed live request is re-thrown, never faked as a response", () => {
+  // The worker used to catch every failure and return a synthetic 503 JSON
+  // body. That made the scores page report "503" for what was usually a
+  // blocked request, and hid the difference between offline and a real error.
+  const branch = sw.slice(
+    sw.indexOf("if (isLiveRequest(request.url))"),
+    sw.indexOf("if (url.origin !== self.location.origin)"),
+  );
+  ok(branch.length > 0, "live branch found");
+  ok(!/status:\s*503/.test(branch), "no synthetic 503 in the live branch");
+  ok(!/new Response\(/.test(branch), "does not invent a response body");
+  ok(/event\.respondWith\(fetch\(request\)\)/.test(branch), "passes the rejection through");
+});
+
+await test("the cache version was bumped, so installed clients update", () => {
+  const version = sw.match(/const VERSION = "([^"]+)"/);
+  ok(version, "VERSION present");
+  ok(Number(version[1].replace(/^v/, "")) >= 2, `VERSION is ${version[1]}, expected v2 or later`);
+});
+
 await test("navigations fall back to the cached shell", () => {
   ok(/request\.mode === "navigate"/.test(sw), "navigate branch");
   ok(/cache\.match\("\/index\.html"\)/.test(sw), "index.html fallback");

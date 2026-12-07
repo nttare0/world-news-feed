@@ -171,6 +171,7 @@ export function createLatency(samples = 3) {
           stats,
           grade: latencyGrade(stats?.median ?? 0),
           errors: measured.errors.length,
+          lastError: measured.errors[0] ?? "",
           bytes: measured.bytes,
         };
       }),

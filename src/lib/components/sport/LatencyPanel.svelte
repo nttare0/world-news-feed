@@ -76,7 +76,9 @@
                 </td>
               {:else}
                 <td colspan="6" class="px-2 py-2 text-xs text-muted-foreground">
-                  Did not answer ({row.errors} of {samples} samples failed)
+                  Did not answer — {row.errors} of {samples} samples failed{row.lastError
+                    ? ` (${row.lastError})`
+                    : ""}
                 </td>
               {/if}
             </tr>
