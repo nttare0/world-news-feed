@@ -9,6 +9,7 @@
   import Video from "./routes/Video.svelte";
   import Sport from "./routes/Sport.svelte";
   import Match from "./routes/Match.svelte";
+  import Status from "./routes/Status.svelte";
   import NotFound from "./routes/NotFound.svelte";
   import UpdateBanner from "$lib/components/news/UpdateBanner.svelte";
 
@@ -33,6 +34,7 @@
     if (first === "sport") return { name: "sport", key: `sport:${second ?? ""}`, slug: second ?? "" };
     if (first === "search") return { name: "search", key: `search:${current.params.get("q") ?? ""}`, query: current.params.get("q") ?? "" };
     if (first === "about") return { name: "about", key: "about" };
+    if (first === "status") return { name: "status", key: "status" };
     return { name: "notfound", key: "notfound" };
   }
 </script>
@@ -56,6 +58,8 @@
     <Match competition={page.competition} eventId={page.eventId} />
   {:else if page.name === "about"}
     <About />
+  {:else if page.name === "status"}
+    <Status />
   {:else}
     <NotFound />
   {/if}

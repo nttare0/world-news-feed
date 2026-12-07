@@ -86,6 +86,8 @@ export async function hydrateImages(articles = [], { limit = 18, topN = 2 } = {}
         pool = [];
       }
 
+      // Fill the list from the section pool first, so every card has a picture
+      // as soon as the first search lands.
       let cursor = 0;
       for (const article of list) {
         while (cursor < pool.length && used.has(pool[cursor].src)) cursor += 1;
@@ -96,18 +98,24 @@ export async function hydrateImages(articles = [], { limit = 18, topN = 2 } = {}
         cursor += 1;
       }
 
-      // The stories above the fold matter most, so give them a targeted search.
-      for (const article of list.slice(0, topN)) {
-        try {
-          const [best] = await searchImages(titleQuery(article.title), 4);
-          if (best && !used.has(best.src)) {
-            used.add(best.src);
-            assign(article.id, best);
+      // Then improve the best slots with headline-specific searches. These run
+      // *in parallel*: run one after another, a nine-story desk waited on nine
+      // sequential searches before the last card settled — which is a large
+      // part of why pages felt slow to finish.
+      const tops = list.slice(0, topN);
+      await Promise.all(
+        tops.map(async (article) => {
+          try {
+            const [best] = await searchImages(titleQuery(article.title), 4);
+            if (best && !used.has(best.src)) {
+              used.add(best.src);
+              assign(article.id, best);
+            }
+          } catch {
+            /* keep the section image */
           }
-        } catch {
-          /* keep the section image */
-        }
-      }
+        }),
+      );
     }),
   );
 }

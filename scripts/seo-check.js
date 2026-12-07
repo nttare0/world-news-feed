@@ -10,6 +10,7 @@ import Latest from "../src/routes/Latest.svelte";
 import Video from "../src/routes/Video.svelte";
 import Search from "../src/routes/Search.svelte";
 import About from "../src/routes/About.svelte";
+import Status from "../src/routes/Status.svelte";
 import NotFound from "../src/routes/NotFound.svelte";
 import Article from "../src/routes/Article.svelte";
 import Sport from "../src/routes/Sport.svelte";
@@ -22,6 +23,7 @@ const routes = [
   ["/video", Video, {}],
   ["/search?q=kenya", Search, { query: "kenya" }],
   ["/about", About, {}],
+  ["/status", Status, {}],
   ["/nope", NotFound, {}],
   ["/article/x1", Article, { id: "x1" }],
   ["/sport", Sport, { slug: "premier-league" }],

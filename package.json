@@ -12,7 +12,10 @@
     "seo-check": "vite build --ssr scripts/seo-check.js --outDir .seo-check --logLevel error && node .seo-check/seo-check.js",
     "test:feeds": "node scripts/feed-check.js",
     "test:sport": "node scripts/sport-check.js",
-    "test:pwa": "node scripts/pwa-check.js"
+    "test:pwa": "node scripts/pwa-check.js",
+    "test:bridges": "node scripts/bridge-check.js",
+    "probe": "node scripts/probe.js",
+    "test:all": "npm run test:feeds && npm run test:bridges && npm run test:sport && npm run test:pwa && npm run render-check && npm run seo-check"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.1",

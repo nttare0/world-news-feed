@@ -76,6 +76,14 @@ export function describeRoute(path = "/", context = {}) {
     };
   }
 
+  if (first === "status") {
+    return {
+      title: "Live source status",
+      description:
+        "Every feed and API this site reads, timed from your browser, so an empty section can be told apart from a broken connection.",
+    };
+  }
+
   if (first === "search") {
     return {
       title: "Search the wire — Ubuntu News",
