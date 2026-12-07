@@ -25,7 +25,9 @@ export function toTimestamp(value) {
   if (typeof value === "number") return value;
   if (value instanceof Date) return value.getTime();
   const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
+  // Feeds do publish broken dates; the story is still current, so keep it
+  // rather than letting it sort to 1970 and vanish from every desk.
+  return Number.isNaN(parsed) ? Date.now() : parsed;
 }
 
 /** @param {number | string | Date} value */

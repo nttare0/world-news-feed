@@ -1,19 +1,27 @@
 /**
  * Live news, video and reference data.
  *
- * Every endpoint here is a free, key-less, public API (all listed on
- * github.com/public-apis/public-apis). Each provider is isolated so one outage
- * never blanks the page.
+ * Every endpoint here is a free, key-less, public API or a public RSS feed.
+ * Publisher feeds are read as XML through one CORS bridge (see news/rss.js).
+ * Each provider is isolated so one outage never blanks a page, and every
+ * section is built from *several* desks so a single dead feed is invisible.
  *
- * Headlines  — The Guardian RSS, BBC RSS, Al Jazeera RSS, NASA RSS (via rss2json),
- *              GDELT DOC 2.0, Spaceflight News v4, Hacker News (Algolia), DEV.to
- * Video      — NASA Images & Video library, Wikimedia Commons video
+ * Headlines  — BBC, Guardian, NPR, Al Jazeera, DW, France 24, ESPN (RSS)
+ * Search     — GDELT DOC 2.0 (best effort: it is rate limited and only used as
+ *              a supplement, never as a section's only source)
+ * Technology — Hacker News (Algolia), DEV.to
+ * Science    — Spaceflight News
+ * Video      — NASA Images & Video, Wikimedia Commons
  * Reference  — open.er-api.com exchange rates
  */
 
-import { articleIdFromUrl, domainLabel, stripHtml, toTimestamp, truncate } from "./format.js";
+import { domainLabel, toTimestamp, truncate } from "./format.js";
+import { normalise, safeHost, upgradeImage, usableUrl } from "./core.js";
+import { readFeed } from "./rss.js";
 
-const CACHE_PREFIX = "ubuntu-news:v1:";
+export { isUsableImage } from "./core.js";
+
+const CACHE_PREFIX = "ubuntu-news:v2:";
 const DEFAULT_TTL = 5 * 60 * 1000;
 
 /** @type {Map<string, { at: number, ttl: number, value: unknown }>} */
@@ -24,7 +32,7 @@ const memory = new Map();
 /* -------------------------------------------------------------------------- */
 
 /**
- * Fetch JSON with an abort timeout.
+ * Fetch JSON with an abort timeout, honouring one `Retry-After` on a 429.
  * @param {string} url
  * @param {{ timeout?: number }} [options]
  */
@@ -61,7 +69,7 @@ async function cached(key, ttl, loader) {
   const now = Date.now();
   const hit = memory.get(key);
   if (hit && now - hit.at < hit.ttl) {
-    return { value: /** @type {T} */ (hit.value), fetchedAt: hit.at };
+    return { value: /** @type {T} */ (hit.value), fetchedAt: hit.at, stale: false };
   }
 
   const storageKey = CACHE_PREFIX + key;
@@ -71,221 +79,137 @@ async function cached(key, ttl, loader) {
       const parsed = JSON.parse(raw);
       if (now - parsed.at < ttl) {
         memory.set(key, { at: parsed.at, ttl, value: parsed.value });
-        return { value: /** @type {T} */ (parsed.value), fetchedAt: parsed.at };
+        return { value: /** @type {T} */ (parsed.value), fetchedAt: parsed.at, stale: false };
       }
     }
   } catch {
     /* storage can be unavailable in private mode — not fatal */
   }
 
-  const value = await loader();
-  memory.set(key, { at: now, ttl, value });
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ at: now, value }));
-  } catch {
-    /* quota or disabled storage — ignore */
-  }
-  return { value, fetchedAt: now };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Normalisation                                                              */
-/* -------------------------------------------------------------------------- */
-
-/**
- * @typedef {object} Article
- * @property {string} id
- * @property {string} title
- * @property {string} url
- * @property {string} source
- * @property {string} domain
- * @property {string} section
- * @property {number} publishedAt
- * @property {string} image
- * @property {string} summary
- * @property {string} author
- * @property {string} kind
- * @property {number} points
- * @property {number} comments
- * @property {string} country
- * @property {string} language
- * @property {string[]} tags
- * @property {number} readingTime
- * @property {string} media       — "video" when the item is a video story
- * @property {string} videoUrl
- * @property {number} duration
- */
-
-/**
- * @param {Partial<Article> & { title: string, url: string }} input
- * @returns {Article}
- */
-function normalise(input) {
-  const url = input.url;
-  return {
-    id: articleIdFromUrl(url),
-    title: stripHtml(input.title),
-    url,
-    source: input.source ?? "News index",
-    domain: input.domain ?? safeHost(url),
-    section: input.section ?? "world",
-    publishedAt: toTimestamp(input.publishedAt ?? Date.now()),
-    image: input.image || "",
-    summary: truncate(stripHtml(input.summary ?? ""), 320),
-    author: input.author ?? "",
-    kind: input.kind ?? "wire",
-    points: input.points ?? 0,
-    comments: input.comments ?? 0,
-    country: input.country ?? "",
-    language: input.language ?? "English",
-    tags: input.tags ?? [],
-    readingTime: input.readingTime ?? 0,
-    media: input.media ?? "article",
-    videoUrl: input.videoUrl ?? "",
-    duration: input.duration ?? 0,
-  };
-}
-
-/** @param {string} url */
-function safeHost(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "";
+    const value = await loader();
+    memory.set(key, { at: now, ttl, value });
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ at: now, value }));
+    } catch {
+      /* quota or disabled storage — ignore */
+    }
+    return { value, fetchedAt: now, stale: false };
+  } catch (error) {
+    // A failed refresh must never replace a copy that was already good: the
+    // last successful payload keeps the desk readable instead of blank.
+    const previous = memory.get(key);
+    if (previous) return { value: /** @type {T} */ (previous.value), fetchedAt: previous.at, stale: true };
+    throw error;
   }
 }
 
-/**
- * Guardian CDN URLs are signed (`s=`); rewriting any parameter — including
- * `width=` — invalidates the signature and the CDN answers 403, which is what
- * made story images disappear. The feed also only ships 140px thumbnails, so
- * Guardian stories are treated as "no usable image" and get a licensed photo
- * from the media APIs instead.
- * @param {string} url
- */
-function guardianImage() {
-  return "";
-}
-
-/**
- * BBC serves plain path-sized images (`/ace/standard/240/…`), which can be
- * requested larger without breaking anything.
- * @param {string} url
- */
-function bbcImage(url = "") {
-  if (!url) return "";
-  return url.replace(/\/ace\/(standard|ws)\/\d+\//, "/ace/$1/1024/");
-}
-
-/** Reject images too small to survive a card. */
-export function isUsableImage(url = "") {
-  return Boolean(url) && !/\/standard\/240\//.test(url) && !/[?&]width=1[0-9]{2}\b/.test(url);
-}
-
 /* -------------------------------------------------------------------------- */
-/* RSS via rss2json (CORS bridge for publisher feeds)                         */
+/* Publisher feeds                                                           */
 /* -------------------------------------------------------------------------- */
 
-/** @type {Record<string, { url: string, source: string, domain: string, image?: (u: string) => string }>} */
-const RSS_FEEDS = {
-  guardianWorld: { url: "https://www.theguardian.com/world/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianPolitics: { url: "https://www.theguardian.com/politics/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianBusiness: { url: "https://www.theguardian.com/business/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianTech: { url: "https://www.theguardian.com/technology/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianScience: { url: "https://www.theguardian.com/science/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianSport: { url: "https://www.theguardian.com/sport/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianCulture: { url: "https://www.theguardian.com/culture/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  guardianEnvironment: { url: "https://www.theguardian.com/environment/rss", source: "Guardian", domain: "theguardian.com", image: guardianImage },
-  bbcWorld: { url: "https://feeds.bbci.co.uk/news/world/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcPolitics: { url: "https://feeds.bbci.co.uk/news/politics/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcBusiness: { url: "https://feeds.bbci.co.uk/news/business/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcTech: { url: "https://feeds.bbci.co.uk/news/technology/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcScience: { url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcSport: { url: "https://feeds.bbci.co.uk/sport/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
-  bbcCulture: { url: "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", source: "BBC", domain: "bbc.co.uk", image: bbcImage },
+/**
+ * @type {Record<string, { url: string, source: string, domain: string, section?: string }>}
+ */
+const FEEDS = {
+  bbcWorld: { url: "https://feeds.bbci.co.uk/news/world/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcPolitics: { url: "https://feeds.bbci.co.uk/news/politics/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcBusiness: { url: "https://feeds.bbci.co.uk/news/business/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcTech: { url: "https://feeds.bbci.co.uk/news/technology/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcScience: { url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcSport: { url: "https://feeds.bbci.co.uk/sport/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+  bbcCulture: { url: "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", source: "BBC", domain: "bbc.co.uk" },
+
+  guardianWorld: { url: "https://www.theguardian.com/world/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianPolitics: { url: "https://www.theguardian.com/politics/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianBusiness: { url: "https://www.theguardian.com/business/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianTech: { url: "https://www.theguardian.com/technology/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianScience: { url: "https://www.theguardian.com/science/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianSport: { url: "https://www.theguardian.com/sport/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianCulture: { url: "https://www.theguardian.com/culture/rss", source: "Guardian", domain: "theguardian.com" },
+  guardianEnvironment: { url: "https://www.theguardian.com/environment/rss", source: "Guardian", domain: "theguardian.com" },
+
+  nprNews: { url: "https://feeds.npr.org/1001/rss.xml", source: "NPR", domain: "npr.org" },
+  nprPolitics: { url: "https://feeds.npr.org/1014/rss.xml", source: "NPR", domain: "npr.org" },
+  nprBusiness: { url: "https://feeds.npr.org/1006/rss.xml", source: "NPR", domain: "npr.org" },
+  nprTech: { url: "https://feeds.npr.org/1019/rss.xml", source: "NPR", domain: "npr.org" },
+  nprScience: { url: "https://feeds.npr.org/1007/rss.xml", source: "NPR", domain: "npr.org" },
+  nprCulture: { url: "https://feeds.npr.org/1008/rss.xml", source: "NPR", domain: "npr.org" },
+
   aljazeera: { url: "https://www.aljazeera.com/xml/rss/all.xml", source: "Al Jazeera", domain: "aljazeera.com" },
-  nasa: { url: "https://www.nasa.gov/feed/", source: "NASA", domain: "nasa.gov" },
+  dwWorld: { url: "https://rss.dw.com/rdf/rss-en-world", source: "DW", domain: "dw.com" },
+  dwAll: { url: "https://rss.dw.com/rdf/rss-en-all", source: "DW", domain: "dw.com" },
+  france24: { url: "https://www.france24.com/en/rss", source: "France 24", domain: "france24.com" },
+  espn: { url: "https://www.espn.com/espn/rss/news", source: "ESPN", domain: "espn.com" },
 };
 
 /**
- * Read one publisher RSS feed through the JSON bridge.
- * @param {keyof typeof RSS_FEEDS} key
- * @param {string} section
+ * Read one publisher feed.
+ * @param {keyof typeof FEEDS} key
+ * @param {string} [section]
  */
 export async function fetchRss(key, section = "world") {
-  const feed = RSS_FEEDS[key];
+  const feed = FEEDS[key];
   if (!feed) throw new Error(`Unknown feed: ${key}`);
 
-  const { value, fetchedAt } = await cached(`rss:${key}`, DEFAULT_TTL, async () => {
-    const bridge = `https://api.rss2json.com/v1/api.json?count=25&rss_url=${encodeURIComponent(feed.url)}`;
-    const payload = await jsonFetch(bridge);
-    if (payload?.status !== "ok" || !Array.isArray(payload.items)) {
-      throw new Error(payload?.message ?? "Feed unavailable");
-    }
-    return payload.items
-      .map((/** @type {any} */ item) =>
-        normalise({
+  const { value, fetchedAt, stale } = await cached(`feed:${key}`, DEFAULT_TTL, async () =>
+    (await readFeed(feed.url))
+      .map((item) => {
+        // Al Jazeera appends a tracking querystring to every link.
+        const url = item.link.replace(/([?&])traffic_source=rss\b/, "$1").replace(/[?&]$/, "");
+        return normalise({
           title: item.title,
-          url: item.link,
+          url,
           source: feed.source,
           domain: feed.domain,
           section,
-          publishedAt: item.pubDate,
-          image: feed.image ? feed.image(item.thumbnail || item.enclosure?.thumbnail || item.enclosure?.link || "") : item.thumbnail || "",
-          summary: item.description || item.content || "",
-          author: item.author?.replace(/^theguardian\.com$/i, "") ?? "",
+          publishedAt: item.published,
+          image: upgradeImage(usableUrl(item.image)),
+          summary: item.summary,
+          author: item.author.replace(/^theguardian\.com$/i, ""),
           kind: "press",
-          tags: Array.isArray(item.categories) ? item.categories.slice(0, 4) : [],
-        }),
-      )
-      .filter((/** @type {Article} */ a) => a.title && a.url);
-  });
+          tags: item.categories.filter(Boolean).slice(0, 4),
+        });
+      })
+      .filter((article) => article.title && article.url),
+  );
 
-  return { articles: value, fetchedAt };
+  return { articles: value, fetchedAt, stale };
 }
 
 /**
- * Section → the set of feeds that contribute to it. Several sources per desk,
- * so every section is populated even if one publisher is down.
- * @type {Record<string, (keyof typeof RSS_FEEDS)[]>}
+ * Section → the desks that fill it. Four publishers per desk, so any two can
+ * be down (or slow) and the page still reads as a full page.
+ * @type {Record<string, (keyof typeof FEEDS)[]>}
  */
 const SECTION_FEEDS = {
-  world: ["guardianWorld", "bbcWorld", "aljazeera"],
-  politics: ["guardianPolitics", "bbcPolitics", "aljazeera"],
-  business: ["guardianBusiness", "bbcBusiness", "aljazeera"],
-  technology: ["guardianTech", "bbcTech"],
-  science: ["guardianScience", "bbcScience", "nasa"],
-  sport: ["guardianSport", "bbcSport"],
-  culture: ["guardianCulture", "bbcCulture", "aljazeera"],
-  environment: ["guardianEnvironment", "bbcScience", "nasa"],
-};
-
-/** Legacy named helper kept for the home page. */
-export const fetchGuardian = (/** @type {string} */ section = "world") => {
-  const map = /** @type {Record<string, keyof typeof RSS_FEEDS>} */ ({
-    world: "guardianWorld",
-    politics: "guardianPolitics",
-    business: "guardianBusiness",
-    technology: "guardianTech",
-    science: "guardianScience",
-    sport: "guardianSport",
-    culture: "guardianCulture",
-    environment: "guardianEnvironment",
-  });
-  return fetchRss(map[section] ?? "guardianWorld", section);
+  world: ["bbcWorld", "guardianWorld", "nprNews", "aljazeera", "dwWorld"],
+  politics: ["bbcPolitics", "guardianPolitics", "nprPolitics", "aljazeera"],
+  business: ["bbcBusiness", "guardianBusiness", "nprBusiness", "dwAll"],
+  technology: ["bbcTech", "guardianTech", "nprTech", "aljazeera"],
+  science: ["bbcScience", "guardianScience", "nprScience", "dwAll"],
+  sport: ["bbcSport", "guardianSport", "espn"],
+  culture: ["bbcCulture", "guardianCulture", "nprCulture", "france24"],
+  environment: ["guardianEnvironment", "bbcScience", "nprScience", "dwAll"],
 };
 
 /* -------------------------------------------------------------------------- */
-/* GDELT DOC 2.0 — global wire                                                */
+/* GDELT DOC 2.0 — best effort                                                */
 /* -------------------------------------------------------------------------- */
 
 /**
+ * GDELT is strict and easily rate limited: OR groups must be parenthesised
+ * without inner quotes, quoted phrases inside parens are rejected outright, and
+ * bursts are answered with a 429. It is therefore a *supplement* — sections are
+ * already full from RSS before this is asked for anything — and a failure here
+ * degrades to nothing rather than to an error.
+ *
  * @param {{ query?: string, section?: string, limit?: number, timespan?: string }} [options]
  */
 export async function fetchGdelt({ query = "", section = "world", limit = 24, timespan = "1d" } = {}) {
-  const terms = query
-    ? `"${query}"`
-    : "(breaking OR announces OR summit OR crisis OR election OR agreement)";
+  const terms = query ? gdeltQuery(query) : "election";
+  if (!terms) return { articles: [], fetchedAt: Date.now(), stale: false };
+
   const params = new URLSearchParams({
     query: `${terms} sourcelang:english`,
     mode: "artlist",
@@ -295,10 +219,8 @@ export async function fetchGdelt({ query = "", section = "world", limit = 24, ti
     sort: query ? "hybridrel" : "datedesc",
   });
 
-  const { value, fetchedAt } = await cached(
-    `gdelt:${section}:${query}:${limit}`,
-    3 * 60 * 1000,
-    async () => {
+  try {
+    const { value, fetchedAt } = await cached(`gdelt:${section}:${terms}:${limit}`, 10 * 60 * 1000, async () => {
       const payload = await jsonFetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`);
       if (!Array.isArray(payload?.articles)) throw new Error("News index did not return articles");
       return payload.articles
@@ -310,19 +232,44 @@ export async function fetchGdelt({ query = "", section = "world", limit = 24, ti
             domain: item.domain ?? "",
             section,
             publishedAt: parseGdeltDate(item.seendate),
-            image: item.socialimage ?? "",
+            image: usableUrl(item.socialimage),
             summary: "",
             kind: "wire",
             country: item.sourcecountry ?? "",
             language: item.language ?? "English",
           }),
         )
-        .filter((/** @type {Article} */ a) => a.title && a.url)
-        .sort((/** @type {Article} */ a, /** @type {Article} */ b) => b.publishedAt - a.publishedAt);
-    },
-  );
+        .filter((/** @type {any} */ article) => article.title && article.url)
+        .sort((/** @type {any} */ a, /** @type {any} */ b) => b.publishedAt - a.publishedAt);
+    });
+    return { articles: value, fetchedAt, stale: false };
+  } catch {
+    // Rate limited or rejected: a supplement that is missing is not an error.
+    return { articles: [], fetchedAt: Date.now(), stale: true };
+  }
+}
 
-  return { articles: value, fetchedAt };
+/**
+ * Turn a human query into one GDELT accepts.
+ *
+ * A multi-word query is already an implicit AND in GDELT (and both words must
+ * appear in the same article), so it needs no operators at all. A single word
+ * is used bare — never quoted, because quoting inside parentheses is exactly
+ * the syntax GDELT rejects.
+ * @param {string} query
+ */
+export function gdeltQuery(query) {
+  const words = query
+    .replace(/["()]/g, " ")
+    .split(/\s+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}'’.-]/gu, ""))
+    .filter(
+      (word) =>
+        word.length > 1 &&
+        !/^(and|or|not|the|a|an|of|in|on|at|to|for|from|by|with|as|is|are|was|were|be)$/i.test(word),
+    )
+    .slice(0, 6);
+  return words.join(" ");
 }
 
 /** GDELT timestamps look like `20261207T124500Z`. */
@@ -350,7 +297,7 @@ export async function fetchSpaceNews(limit = 9) {
         source: item.news_site ?? "Spaceflight",
         section: "science",
         publishedAt: item.published_at,
-        image: item.image_url ?? "",
+        image: usableUrl(item.image_url),
         summary: item.summary ?? "",
         author: item.authors?.[0]?.name ?? "",
         kind: "space",
@@ -408,7 +355,7 @@ export async function fetchDevTo(limit = 10) {
         domain: "dev.to",
         section: "technology",
         publishedAt: item.published_at,
-        image: item.cover_image || item.social_image || "",
+        image: usableUrl(item.cover_image || item.social_image),
         summary: item.description ?? "",
         author: item.user?.name ?? "",
         kind: "dev",
@@ -456,7 +403,7 @@ async function fetchNasaVideos(query = "earth", limit = 6) {
     return {
       id: `nasa:${data.nasa_id}`,
       title: data.title ?? "NASA video",
-      description: truncate(stripHtml(data.description ?? ""), 220),
+      description: truncate(data.description ?? "", 220),
       thumb: large?.href || medium?.href || "",
       // The asset manifest is resolved lazily on the video page.
       src: "",
@@ -502,8 +449,8 @@ async function fetchCommonsVideos(query = "news", limit = 6) {
         thumb: info.thumburl || "",
         src: info.url || "",
         page: info.descriptionurl || "",
-        credit: stripHtml(info.extmetadata?.Artist?.value ?? "Wikimedia Commons"),
-        license: stripHtml(info.extmetadata?.LicenseShortName?.value ?? "CC"),
+        credit: String(info.extmetadata?.Artist?.value ?? "Wikimedia Commons").replace(/<[^>]+>/g, "").trim(),
+        license: String(info.extmetadata?.LicenseShortName?.value ?? "CC").replace(/<[^>]+>/g, "").trim(),
         publishedAt: Date.now(),
         duration: Math.round(Number(info.duration ?? 0)),
         section: "world",
@@ -628,54 +575,99 @@ export function interleave(groups) {
 }
 
 /**
- * Every desk, built from several providers at once.
+ * De-duplicate by URL *and* by headline, so the same story carried by two desks
+ * appears once.
+ * @param {Article[]} articles
+ */
+export function dedupe(articles) {
+  const seenUrls = new Set();
+  const seenTitles = new Set();
+  const out = [];
+  for (const article of articles) {
+    const urlKey = (article.url || "").split("?")[0];
+    const titleKey = article.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (seenUrls.has(urlKey) || (titleKey.length > 24 && seenTitles.has(titleKey))) continue;
+    seenUrls.add(urlKey);
+    seenTitles.add(titleKey);
+    out.push(article);
+  }
+  return out;
+}
+
+/**
+ * Every desk, built from several publishers at once.
+ *
+ * Returns `failures` describing the desks that did not answer at all, so the UI
+ * can tell "nothing published right now" apart from "the feeds did not load".
  * @param {string} slug
  */
 export async function fetchSection(slug) {
-  /** @type {any[]} */
-  const tasks = [];
-
   const feeds = SECTION_FEEDS[slug] ?? SECTION_FEEDS.world;
-  for (const key of feeds) tasks.push(fetchRss(key, slug));
 
-  tasks.push(
-    fetchGdelt({
-      section: slug,
-      query: sectionQuery(slug),
-      limit: 30,
-      timespan: slug === "sport" || slug === "culture" ? "2d" : "1d",
-    }),
-  );
+  /** @type {Promise<{ articles: Article[] }>[]} */
+  const tasks = feeds.map((key) => fetchRss(key, slug));
 
   if (slug === "science") tasks.push(fetchSpaceNews(14));
   if (slug === "technology") tasks.push(fetchHackerNews(10), fetchDevTo(10));
 
   const results = await Promise.allSettled(tasks);
   const groups = results
-    .filter((result) => result.status === "fulfilled")
+    .filter((result) => result.status === "fulfilled" && result.value.articles.length > 0)
     .map((result) => /** @type {PromiseFulfilledResult<{ articles: Article[] }>} */ (result).value.articles);
 
-  const errors = results
-    .filter((result) => result.status === "rejected")
-    .map(() => "source unavailable");
+  const failures = results.length - groups.length;
 
-  const articles = interleave(groups).sort((a, b) => b.publishedAt - a.publishedAt);
-  return { articles, errors };
+  // The global wire tops the desk up when the publishers are thin.
+  let articles = dedupe(interleave(groups));
+  if (articles.length < 18) {
+    const wire = await fetchGdelt({ section: slug, limit: 40, timespan: "2d" });
+    if (wire.articles.length) articles = dedupe([...articles, ...wire.articles]);
+  }
+
+  return { articles, failures, total: results.length };
 }
 
-/** @param {string} slug */
-function sectionQuery(slug) {
-  const queries = {
-    world: "diplomacy OR conflict OR summit",
-    politics: "election OR parliament OR government",
-    business: "economy OR markets OR inflation",
-    technology: "technology OR artificial intelligence OR chips",
-    science: "research OR discovery OR spaceflight",
-    sport: "match OR tournament OR championship",
-    culture: "film OR music OR exhibition",
-    environment: "climate OR emissions OR wildlife",
+/**
+ * The front page's "wire" column.
+ *
+ * GDELT used to own this column on its own, but it throttles aggressively and
+ * every failure left the column claiming there was no news. It is now one of
+ * several desks, so the column is full from wire copy even when the index is
+ * quiet or busy.
+ */
+export async function fetchMixedWire(limit = 30) {
+  const desks = /** @type {(keyof typeof FEEDS)[]} */ ([
+    "bbcWorld",
+    "nprNews",
+    "aljazeera",
+    "france24",
+    "dwAll",
+    "guardianWorld",
+    "bbcPolitics",
+    "bbcBusiness",
+  ]);
+
+  const results = await Promise.allSettled([
+    ...desks.map((key) => fetchRss(key, "world")),
+    fetchGdelt({ limit }),
+  ]);
+
+  /** @type {Article[][]} */
+  const groups = [];
+  let failures = 0;
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value.articles.length) groups.push(result.value.articles);
+    else failures += 1;
+  }
+
+  if (!groups.length) throw new Error("The wire desks did not respond");
+
+  return {
+    articles: dedupe(interleave(groups)).slice(0, limit),
+    failures,
+    total: results.length,
+    fetchedAt: Date.now(),
   };
-  return queries[/** @type {keyof queries} */ (slug)] ?? "";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -687,7 +679,7 @@ export async function fetchHomeFeed() {
     await Promise.allSettled([
       fetchRss("guardianWorld", "world"),
       fetchRss("bbcWorld", "world"),
-      fetchGdelt({ limit: 30 }),
+      fetchMixedWire(30),
       fetchSpaceNews(9),
       fetchVideos(),
       fetchHackerNews(8),
@@ -701,28 +693,79 @@ export async function fetchHomeFeed() {
   const worldMerged = settled(world);
   const bbcMerged = settled(bbcWorld);
   const videosMerged = settled(/** @type {any} */ (spaceVideos));
+  const devtoMerged = settled(devto);
 
   return {
     world: {
       ...worldMerged,
-      articles: interleave([worldMerged.articles, bbcMerged.articles]),
+      articles: dedupe(interleave([worldMerged.articles, bbcMerged.articles])).sort(
+        (a, b) => b.publishedAt - a.publishedAt,
+      ),
     },
     wire: settled(wire),
-    space: settled(space),
+    space: {
+      ...settled(space),
+      articles: dedupe(settled(space).articles).sort((a, b) => b.publishedAt - a.publishedAt),
+    },
     videos: {
       videos: /** @type {VideoItem[]} */ (videosMerged.articles ?? []),
       fetchedAt: videosMerged.fetchedAt,
       error: videosMerged.error,
     },
     hackerNews: settled(hackerNews),
-    devto: settled(devto),
+    devto: devtoMerged,
     markets: settled(markets),
     politics: settled(politics),
     business: settled(business),
     technology: {
       ...settled(technology),
-      articles: interleave([settled(technology).articles, settled(devto).articles]),
+      articles: dedupe(interleave([settled(technology).articles, devtoMerged.articles])).sort(
+        (a, b) => b.publishedAt - a.publishedAt,
+      ),
     },
+    fetchedAt: Date.now(),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Latest — every desk at once                                                */
+/* -------------------------------------------------------------------------- */
+
+const LATEST_DESKS = /** @type {string[]} */ ([
+  "world",
+  "politics",
+  "business",
+  "technology",
+  "science",
+  "sport",
+  "culture",
+  "environment",
+]);
+
+/**
+ * A chronological view across every desk, for the "Latest" page.
+ * @param {number} [perDesk]
+ */
+export async function fetchLatest(perDesk = 12) {
+  const results = await Promise.allSettled(LATEST_DESKS.map((slug) => fetchSection(slug)));
+
+  /** @type {Article[][]} */
+  const groups = [];
+  let failures = 0;
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value.articles.length) {
+      groups.push(result.value.articles.slice(0, perDesk));
+    } else {
+      failures += 1;
+    }
+  }
+
+  if (!groups.length) throw new Error("The desks did not respond");
+
+  return {
+    articles: dedupe(interleave(groups)).sort((a, b) => b.publishedAt - a.publishedAt),
+    failures,
+    total: results.length,
     fetchedAt: Date.now(),
   };
 }
@@ -740,48 +783,40 @@ export async function searchNews(query) {
   if (!trimmed) return { articles: [], errors: [] };
 
   const lower = trimmed.toLowerCase();
-  const results = await Promise.allSettled([
-    fetchGdelt({ query: trimmed, limit: 40, timespan: "1w", section: "search" }).then(
-      ({ articles }) => ({
-        articles: articles.filter(
-          (article) =>
-            /[a-z]/i.test(article.title) &&
-            !/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(article.title),
-        ),
-      }),
-    ),
-    fetchHackerNews(10).then(({ articles }) => ({
-      articles: articles.filter((article) =>
-        `${article.title} ${article.domain}`.toLowerCase().includes(lower),
-      ),
-    })),
-    fetchDevTo(30).then(({ articles }) => ({
-      articles: articles.filter((article) =>
-        `${article.title} ${article.summary} ${article.tags.join(" ")}`.toLowerCase().includes(lower),
-      ),
-    })),
+  const [wire, hackerNews, devto] = await Promise.allSettled([
+    fetchGdelt({ query: trimmed, limit: 40, timespan: "1w", section: "search" }),
+    fetchHackerNews(10),
+    fetchDevTo(30),
   ]);
 
   /** @type {Article[]} */
   const articles = [];
+  /** @type {string[]} */
   const errors = [];
-  for (const result of results) {
-    if (result.status === "fulfilled") articles.push(...result.value.articles);
-    else errors.push("A source did not respond");
+
+  if (wire.status === "fulfilled") articles.push(...wire.value.articles);
+  else errors.push("The wire is busy — try again in a moment.");
+
+  if (hackerNews.status === "fulfilled") {
+    articles.push(
+      ...hackerNews.value.articles.filter((article) =>
+        `${article.title} ${article.domain}`.toLowerCase().includes(lower),
+      ),
+    );
   }
 
-  const seen = new Set();
+  if (devto.status === "fulfilled") {
+    articles.push(
+      ...devto.value.articles.filter((article) =>
+        `${article.title} ${article.summary} ${article.tags.join(" ")}`.toLowerCase().includes(lower),
+      ),
+    );
+  }
+
   return {
-    articles: articles
-      .filter((article) => {
-        const key = article.title.toLowerCase();
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .sort((a, b) => b.publishedAt - a.publishedAt),
+    articles: dedupe(articles).sort((a, b) => b.publishedAt - a.publishedAt),
     errors,
   };
 }
 
-export { RSS_FEEDS, SECTION_FEEDS };
+export { FEEDS, SECTION_FEEDS };

@@ -37,6 +37,14 @@
   const worldMore = $derived(
     world.slice(5).filter((/** @type {any} */ article) => article.url !== lead?.url),
   );
+  // A desk's own error is the honest signal: the page-level one almost never
+  // fires because every desk is fetched independently.
+  const leadFailed = $derived(Boolean(feed?.world.error && feed?.wire.error));
+  const wireFailed = $derived(Boolean(feed?.wire.error));
+  const politicsFailed = $derived(Boolean(feed?.politics.error));
+  const businessFailed = $derived(Boolean(feed?.business.error));
+  const scienceFailed = $derived(Boolean(feed?.science.error && feed?.space.error));
+
   const videos = $derived(feed?.videos?.videos ?? []);
   const devto = $derived(feed?.devto.articles ?? []);
   const markets = $derived(feed?.markets ?? null);
@@ -77,7 +85,10 @@
         <StoryCard article={lead} variant="lead" />
       {:else}
         <FeedNotice
-          message={feedState.error || "The live feeds could not be reached from this network."}
+          tone={leadFailed ? "error" : "info"}
+          message={leadFailed
+            ? "The live feeds could not be reached from this network."
+            : "No lead story is available in this view yet."}
           onRetry={reload}
         />
       {/if}
@@ -93,7 +104,11 @@
         {:else if feedState.loading}
           <div class="py-5"><StorySkeleton rows={4} /></div>
         {:else}
-          <p class="py-6 text-sm text-muted-foreground">No wire stories in the last day.</p>
+          <p class="py-6 text-sm text-muted-foreground">
+            {wireFailed
+              ? "The wire desks did not respond."
+              : "The global index is quiet — the desks below are still live."}
+          </p>
         {/if}
       </div>
     </aside>
@@ -125,7 +140,16 @@
       {:else if feedState.loading}
         <div class="mt-5"><StorySkeleton rows={3} /></div>
       {:else}
-        <div class="mt-4"><FeedNotice compact message="Politics feed is temporarily unavailable." onRetry={reload} /></div>
+        <div class="mt-4">
+          <FeedNotice
+            compact
+            tone={politicsFailed ? "error" : "info"}
+            message={politicsFailed
+              ? "The politics desk could not be reached."
+              : "No politics stories in the last two days."}
+            onRetry={reload}
+          />
+        </div>
       {/if}
     </section>
 
@@ -140,7 +164,16 @@
       {:else if feedState.loading}
         <div class="mt-5"><StorySkeleton rows={3} /></div>
       {:else}
-        <div class="mt-4"><FeedNotice compact message="Business feed is temporarily unavailable." onRetry={reload} /></div>
+        <div class="mt-4">
+          <FeedNotice
+            compact
+            tone={businessFailed ? "error" : "info"}
+            message={businessFailed
+              ? "The business desk could not be reached."
+              : "No business stories in the last two days."}
+            onRetry={reload}
+          />
+        </div>
       {/if}
     </section>
   </div>
@@ -199,7 +232,16 @@
       {:else if feedState.loading}
         <div class="mt-5"><StorySkeleton rows={3} /></div>
       {:else}
-        <div class="mt-4"><FeedNotice compact message="Science feed is temporarily unavailable." onRetry={reload} /></div>
+        <div class="mt-4">
+          <FeedNotice
+            compact
+            tone={scienceFailed ? "error" : "info"}
+            message={scienceFailed
+              ? "The science desk could not be reached."
+              : "No science stories in the last two days."}
+            onRetry={reload}
+          />
+        </div>
       {/if}
     </section>
   </div>

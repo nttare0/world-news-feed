@@ -18,7 +18,7 @@ articles. It now is:
 | Framework | React 18 + TypeScript | Svelte 5, plain JavaScript, `$state` / `$derived` / `$effect` |
 | Components | shadcn/ui (Radix, React) | **shadcn-svelte v1.8.2** sources ported to `.svelte` + JS, on Bits UI primitives |
 | Styling | Tailwind v3 + HSL variables | Tailwind v4 + oklch design tokens, warm "newsroom paper" palette |
-| Content | 12 fake articles in `localStorage` | Live headlines from **8 providers** across every section |
+| Content | 12 fake articles in `localStorage` | Live headlines from **10+ publishers** across every section |
 | Imagery | Bundled stock photos | Feed images used as published; gaps filled from Commons + Openverse, credited |
 | Video | none | NASA media library + Wikimedia Commons, played straight from source |
 | Routing | React Router | Dependency-free hash router (`src/lib/router.svelte.js`) |
@@ -32,22 +32,54 @@ component sources and a classic broadsheet hierarchy (masthead → lead → colu
 All endpoints are free, key-less and CORS-enabled, and all are documented on
 [public-apis/public-apis](https://github.com/public-apis/public-apis).
 
-### Headlines — every desk has several providers
+### Headlines — every desk has several publishers
 
-| Desk | Providers |
+| Desk | Publishers |
 | --- | --- |
-| World | Guardian, BBC, Al Jazeera, news index (GDELT) |
-| Politics | Guardian, BBC, Al Jazeera, news index |
-| Business | Guardian, BBC, Al Jazeera, news index |
-| Technology | Guardian, BBC, Hacker News, DEV Community, news index |
-| Science | Guardian, BBC, NASA, Spaceflight News, news index |
-| Sport | Guardian, BBC, news index |
-| Culture | Guardian, BBC, Al Jazeera, news index |
-| Environment | Guardian, BBC, NASA, news index |
+| World | BBC, Guardian, NPR, Al Jazeera, DW |
+| Politics | BBC, Guardian, NPR, Al Jazeera |
+| Business | BBC, Guardian, NPR, DW |
+| Technology | BBC, Guardian, NPR, Al Jazeera, Hacker News, DEV Community |
+| Science | BBC, Guardian, NPR, DW, Spaceflight News |
+| Sport | BBC, Guardian, ESPN |
+| Culture | BBC, Guardian, NPR, France 24 |
+| Environment | Guardian, BBC, NPR, DW |
 
-Results are merged round-robin (`interleave()`) so no single publisher dominates
-the top of a desk, then sorted by publication time. If one provider fails the
-rest still render.
+Results are merged round-robin (`interleave()`), de-duplicated by URL **and**
+headline (`dedupe()`), then sorted by publication time. Four publishers per desk
+means two can be down and the page still reads as a full page.
+
+#### Why the feeds are read as XML, not through a JSON bridge
+
+Browser pages cannot read publisher RSS directly — the feeds carry no CORS
+headers. The site reads them through `proxy.cors.dev` (key-less, GET, ~600
+requests/minute) and parses the **real XML** with `DOMParser`, so namespaced
+`media:content`, `content:encoded` images and `dc:date` are read as published.
+
+The previous setup used the rss2json JSON bridge only. Its free tier returns
+**10 items** and throttles to **120 requests/minute per IP**; a section page
+loads several feeds at once, so the pages tripped the limit and were rendered as
+if nothing had been published — "No stories were returned for this section."
+rss2json is now only a fallback behind the XML path.
+
+`scripts/feed-check.js` (`npm run test:feeds`) locks this down offline: RSS 2.0,
+RDF, Atom and namespaced images must parse, signed Guardian URLs must be left
+alone, and no GDELT query may ever contain a quoted OR group.
+
+#### The news index is a supplement, never a section's only source
+
+GDELT DOC 2.0 rejects quoted OR groups (`"a OR b OR c"`) and quotes inside
+parentheses, and answers bursts with `429`. It is therefore only asked for extra
+wire copy after the publishers have already filled the desk, and a failure
+degrades to nothing instead of to an error.
+
+#### An empty desk and a broken feed are not the same thing
+
+A failed request and a genuinely quiet section used to share one message. They
+are now separate: the failure state is `role="alert"` with a retry, the quiet
+state is informational. The section sidebar also reports how many desks did not
+answer (`{data.failures} of {data.sources} desks did not respond`) while still
+showing everything that did.
 
 ### Video
 
