@@ -4,6 +4,7 @@ import Section from "../src/routes/Section.svelte";
 import Latest from "../src/routes/Latest.svelte";
 import Search from "../src/routes/Search.svelte";
 import About from "../src/routes/About.svelte";
+import Status from "../src/routes/Status.svelte";
 import Video from "../src/routes/Video.svelte";
 import NotFound from "../src/routes/NotFound.svelte";
 import Article from "../src/routes/Article.svelte";
@@ -25,6 +26,7 @@ const cases = [
   ["Search", Search, { query: "kenya" }],
   ["Video", Video, {}],
   ["About", About, {}],
+  ["Status", Status, {}],
   ["NotFound", NotFound, {}],
   ["Article", Article, { id: "x1" }],
   ["Sport", Sport, { slug: "premier-league" }],

@@ -9,6 +9,7 @@
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
+  import { bridgeHealth } from "$lib/news/rss.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
   import Seo from "$lib/components/news/Seo.svelte";
@@ -22,14 +23,37 @@
   // svelte-ignore state_referenced_locally
   const { state: feedState, reload } = createSectionFeed(slug);
 
+  // When a desk comes back empty, the reader deserves the reason. A dead feed
+  // bridge and a genuinely quiet desk look identical on screen otherwise.
+  const emptyReason = $derived(
+    feedState.error
+      ? `${feedState.error} The stories will return when the bridge recovers.`
+      : data?.reasons?.length
+        ? `No desk answered. ${data.reasons[0]}`
+        : `${section.label} has no new stories in the last two days.`,
+  );
+  // Re-read whenever the desk settles, so the bridge health shown is the state
+  // at the moment the page gave up rather than at first render.
+  const bridgeState = $derived.by(() => {
+    void feedState.loading;
+    void feedState.updatedAt;
+    return bridgeHealth();
+  });
+
   const data = $derived(feedState.data);
   const articles = $derived(data?.articles ?? []);
   const discussion = $derived(data?.discussion ?? []);
   const lead = $derived(articles[0] ?? null);
   const rest = $derived(articles.slice(1));
 
+  // Image lookup is decoration: let the headlines paint first, then fill in
+  // pictures. Waiting on it made a section feel slow even after its text was
+  // ready.
   $effect(() => {
-    if (articles.length) hydrateImages(articles, { limit: 22, topN: 2 });
+    if (!articles.length) return;
+    const list = articles;
+    const timer = setTimeout(() => hydrateImages(list, { limit: 22, topN: 2 }), 0);
+    return () => clearTimeout(timer);
   });
 </script>
 
@@ -116,12 +140,15 @@
   {:else}
     <div class="py-10">
       <FeedNotice
-        tone={feedState.error ? "error" : "info"}
-        message={feedState.error
-          ? "This desk could not be reached — the feeds did not respond. Retry to try again."
-          : `${section.label} has no new stories in the last two days.`}
+        tone="error"
+        message={emptyReason}
         onRetry={reload}
       />
+      {#if bridgeState.length}
+        <p class="mt-3 text-center text-xs text-muted-foreground">
+          {bridgeState.map((bridge) => `${bridge.id} ${bridge.benched ? "benched" : bridge.ok ? "ok" : "idle"}`).join(" · ")}
+        </p>
+      {/if}
     </div>
   {/if}
 </main>

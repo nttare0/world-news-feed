@@ -2,15 +2,28 @@
  * Publisher RSS/Atom, fetched as XML and parsed in the browser.
  *
  * Browser pages cannot read most publisher feeds directly: the feeds are
- * same-origin-less XML with no CORS headers. Two bridges are used, in order:
+ * same-origin-less XML with no CORS headers. So every feed goes through a
+ * bridge, and there are three of them:
  *
- *   1. `proxy.cors.dev` — a key-less CORS proxy that returns the feed *verbatim*
- *      (every item, every `media:` image, the full description) and allows
- *      roughly 600 requests/minute per client.
- *   2. `api.rss2json.com` — the older JSON bridge. Kept as a fallback, but its
- *      free tier only hands back 10 items and throttles to 120 requests/minute
- *      per IP. Loading eight feeds at once on a section page routinely tripped
- *      that limit, which is what produced the "no stories" pages.
+ *   1. `proxy.cors.dev`    — returns the feed verbatim, ~600 req/min per IP.
+ *   2. `api.allorigins.win` — returns the feed verbatim, no key, and is a
+ *                            genuinely different operator and network path.
+ *   3. `api.rss2json.com`  — JSON bridge, free tier only 10 items at 120
+ *                            req/min. Last resort.
+ *
+ * Three changes make this reliable, and all three came out of a section page
+ * that rendered nothing while the front page rendered fine:
+ *
+ *   **Hedging.** Waiting for one bridge to time out before trying the next
+ *   meant a dead bridge cost a full timeout on *every* feed. A second bridge is
+ *   now started after 2.5 s in parallel with the first, and the first good
+ *   answer wins. A slow bridge costs 2.5 s instead of 14 s.
+ *
+ *   **Health.** A bridge that fails twice is skipped for a minute, so one dead
+ *   operator does not slow down every request on the site until it recovers.
+ *
+ *   **Honest failure.** `loadFeed` reports *which* bridges failed and why, so a
+ *   section can say "the bridge is down" rather than "there is no news".
  *
  * Parsing is done with `DOMParser` against the real XML, so namespaced nodes
  * (`media:content`, `content:encoded`, `dc:date`) are read as published instead
@@ -18,23 +31,37 @@
  */
 
 /** @typedef {{ title: string, link: string, published: string, summary: string, image: string, categories: string[], author: string }} FeedItem */
+/** @typedef {{ id: string, build: (url: string) => string, kind: "raw" | "json" }} Bridge */
 
-const PROXY = "https://proxy.cors.dev/";
-const BRIDGE = "https://api.rss2json.com/v1/api.json";
+/** @type {Bridge[]} */
+export const BRIDGES = [
+  {
+    id: "cors.dev",
+    kind: "raw",
+    build: (url) => `https://proxy.cors.dev/${url}`,
+  },
+  {
+    id: "allorigins",
+    kind: "raw",
+    build: (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  },
+  {
+    id: "rss2json",
+    kind: "json",
+    build: (url) =>
+      `https://api.rss2json.com/v1/api.json?count=20&rss_url=${encodeURIComponent(url)}`,
+  },
+];
 
-/* -------------------------------------------------------------------------- */
-/* Transport                                                                  */
-/* -------------------------------------------------------------------------- */
+/** How long one bridge attempt may take before it is abandoned. */
+const ATTEMPT_TIMEOUT = 9000;
+/** How long a bridge may stay silent before a second one is started alongside. */
+const HEDGE_AFTER = 2500;
+/** Consecutive failures before a bridge is benched, and for how long. */
+const FAIL_THRESHOLD = 2;
+const BENCH_MS = 60_000;
 
-/**
- * The same feed is often requested by two mounted components at once (one page
- * and its ticker). Sharing the in-flight promise halves the proxy calls and
- * stops a burst of duplicates on first paint.
- * @type {Map<string, Promise<FeedItem[]>>}
- */
-const pending = new Map();
-
-const MAX_IN_FLIGHT = 4;
+const MAX_IN_FLIGHT = 6;
 let inFlight = 0;
 /** @type {Array<() => void>} */
 const waiting = [];
@@ -54,12 +81,74 @@ function release() {
   if (next) next();
 }
 
+/* -------------------------------------------------------------------------- */
+/* Bridge health                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** @type {Map<string, { fails: number, benchUntil: number, ok: number, bad: number }>} */
+const health = new Map();
+
+/** @param {string} id */
+function record(id) {
+  if (!health.has(id)) health.set(id, { fails: 0, benchUntil: 0, ok: 0, bad: 0 });
+  return /** @type {{ fails: number, benchUntil: number, ok: number, bad: number }} */ (
+    health.get(id)
+  );
+}
+
+/** @param {string} id */
+function succeeded(id) {
+  const entry = record(id);
+  entry.fails = 0;
+  entry.ok += 1;
+  entry.benchUntil = 0;
+}
+
+/** @param {string} id */
+function failed(id) {
+  const entry = record(id);
+  entry.fails += 1;
+  entry.bad += 1;
+  if (entry.fails >= FAIL_THRESHOLD) entry.benchUntil = Date.now() + BENCH_MS;
+}
+
+/** @param {string} id */
+function benched(id) {
+  const entry = health.get(id);
+  return Boolean(entry && entry.benchUntil > Date.now());
+}
+
+/** Snapshot of bridge state, for the diagnostics panel. */
+export function bridgeHealth() {
+  return BRIDGES.map((bridge) => {
+    const entry = health.get(bridge.id);
+    return {
+      id: bridge.id,
+      ok: entry?.ok ?? 0,
+      bad: entry?.bad ?? 0,
+      benched: benched(bridge.id),
+    };
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Transport                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The same feed is often requested by two mounted components at once (one page
+ * and its ticker). Sharing the in-flight promise halves the bridge calls and
+ * stops a burst of duplicates on first paint.
+ * @type {Map<string, Promise<FeedItem[]>>}
+ */
+const pending = new Map();
+
 /**
  * GET with a timeout, honouring `Retry-After` once on a 429.
  * @param {string} url
  * @param {{ timeout?: number, accept?: string }} [options]
  */
-async function get(url, { timeout = 14000, accept = "text/xml, application/xml;q=0.9, */*;q=0.8" } = {}) {
+async function get(url, { timeout = ATTEMPT_TIMEOUT, accept = "text/xml, application/xml;q=0.9, */*;q=0.8" } = {}) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
@@ -71,7 +160,7 @@ async function get(url, { timeout = 14000, accept = "text/xml, application/xml;q
         credentials: "omit",
       });
       if (response.status === 429 && attempt === 0) {
-        const wait = Math.min(4000, Number(response.headers.get("Retry-After") ?? 1) * 1000 || 1200);
+        const wait = Math.min(3000, Number(response.headers.get("Retry-After") ?? 1) * 1000 || 1200);
         clearTimeout(timer);
         await delay(wait);
         continue;
@@ -216,9 +305,9 @@ function readItem(node) {
 }
 
 /**
- * Parse RSS 2.0 or Atom into plain items. Returns an empty list (never throws)
- * when the payload is not a feed, so a bad upstream becomes "no items here"
- * rather than a broken page.
+ * Parse RSS 2.0, Atom or RDF into plain items. Returns an empty list (never
+ * throws) when the payload is not a feed, so a bad upstream becomes "no items
+ * here" rather than a broken page.
  * `Parser` defaults to the browser's `DOMParser`; the test suite injects a
  * minimal stand-in so the same code path runs under Node.
  * @param {string} xml
@@ -244,7 +333,49 @@ export function parseFeed(xml, Parser = globalThis.DOMParser) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Fetch one publisher feed and return its items.
+ * Try one bridge. Resolves to items, or rejects with a reason.
+ * @param {Bridge} bridge
+ * @param {string} url
+ */
+async function viaBridge(bridge, url) {
+  const encode = bridge.kind === "json";
+  const raw = await get(bridge.build(url), {
+    accept: encode ? "application/json" : "text/xml, application/xml;q=0.9, */*;q=0.8",
+  });
+
+  if (encode) {
+    const payload = JSON.parse(raw);
+    if (payload?.status !== "ok" || !Array.isArray(payload.items)) {
+      throw new Error(payload?.message ?? "Bridge returned no items");
+    }
+    return payload.items
+      .map((item) => ({
+        title: String(item.title ?? ""),
+        link: String(item.link ?? ""),
+        published: String(item.pubDate ?? ""),
+        summary: String(item.description ?? item.content ?? ""),
+        image: String(item.thumbnail || item.enclosure?.thumbnail || item.enclosure?.link || ""),
+        categories: Array.isArray(item.categories) ? item.categories : [],
+        author: String(item.author ?? ""),
+      }))
+      .filter((item) => item.title && item.link);
+  }
+
+  const items = parseFeed(raw);
+  // A real but empty feed is a success, not a failure: do not fail over.
+  if (items.length) return items;
+  if (/<rss|<feed|<rdf:RDF/i.test(raw)) return [];
+  throw new Error("Bridge returned no feed");
+}
+
+/**
+ * Fetch one publisher feed, hedging across bridges.
+ *
+ * Bridges are tried in order, but a second one is started after `HEDGE_AFTER`
+ * without waiting for the first to fail. The first usable answer wins and the
+ * rest are abandoned, so the reader waits for the fastest bridge rather than
+ * the slowest one.
+ *
  * @param {string} url
  * @returns {Promise<FeedItem[]>}
  */
@@ -261,48 +392,79 @@ export function readFeed(url) {
  * @returns {Promise<FeedItem[]>}
  */
 async function loadFeed(url) {
-  let proxyError = null;
+  const fresh = BRIDGES.filter((bridge) => !benched(bridge.id));
+  const stale = BRIDGES.filter((bridge) => benched(bridge.id));
+  const order = [...fresh, ...stale];
 
-  await acquire();
-  try {
-    const xml = await get(`${PROXY}${url}`);
-    const items = parseFeed(xml);
-    if (items.length) return items;
-    if (/<rss|<feed|<rdf:RDF/i.test(xml)) return []; // real but empty feed
-    proxyError = new Error("Bridge returned no feed");
-  } catch (error) {
-    proxyError = error;
-  } finally {
-    release();
-  }
+  /** @type {string[]} */
+  const errors = [];
 
-  // Fallback: the JSON bridge. Ten items is enough to keep a desk populated.
-  try {
-    const raw = await get(`${BRIDGE}?count=20&rss_url=${encodeURIComponent(url)}`, {
-      accept: "application/json",
-    });
-    const payload = JSON.parse(raw);
-    if (payload?.status !== "ok" || !Array.isArray(payload.items)) {
-      throw new Error(payload?.message ?? "Feed unavailable");
-    }
-    return payload.items
-      .map((/** @type {any} */ item) => ({
-        title: String(item.title ?? ""),
-        link: String(item.link ?? ""),
-        published: String(item.pubDate ?? ""),
-        summary: String(item.description ?? item.content ?? ""),
-        image: String(item.thumbnail || item.enclosure?.thumbnail || item.enclosure?.link || ""),
-        categories: Array.isArray(item.categories) ? item.categories : [],
-        author: String(item.author ?? ""),
-      }))
-      .filter((item) => item.title && item.link);
-  } catch (error) {
-    throw new Error(
-      proxyError instanceof Error && proxyError.message
-        ? proxyError.message
-        : error instanceof Error
-          ? error.message
-          : "Feed unavailable",
-    );
-  }
+  return new Promise((resolve, reject) => {
+    let next = 0;
+    let live = 0;
+    let done = false;
+    /** @type {any} */
+    let hedgeTimer = null;
+    /** @type {any} */
+    let deadline = null;
+
+    const stop = () => {
+      done = true;
+      clearTimeout(hedgeTimer);
+      clearTimeout(deadline);
+    };
+
+    /** @param {FeedItem[]} items */
+    const win = (items) => {
+      if (done) return;
+      stop();
+      resolve(items);
+    };
+
+    const lose = () => {
+      if (done) return;
+      stop();
+      // Prefer a bridge-specific reason over a generic one.
+      reject(new Error(errors[0] ?? "Feed unavailable"));
+    };
+
+    const launch = () => {
+      if (done) return;
+      const bridge = order[next];
+      next += 1;
+
+      if (!bridge) {
+        // Nothing left to start; give the live attempts their chance to land.
+        if (live === 0) lose();
+        return;
+      }
+
+      live += 1;
+      acquire()
+        .then(() => viaBridge(bridge, url))
+        .then((items) => {
+          succeeded(bridge.id);
+          win(items);
+        })
+        .catch((error) => {
+          failed(bridge.id);
+          errors.push(`${bridge.id}: ${error instanceof Error ? error.message : String(error)}`);
+        })
+        .finally(() => {
+          release();
+          live -= 1;
+          // Either start the next bridge now, or give up if none is left.
+          if (!done) launch();
+        });
+
+      // Hedge: if this bridge is still silent, start a second one alongside it.
+      clearTimeout(hedgeTimer);
+      hedgeTimer = setTimeout(launch, HEDGE_AFTER);
+    };
+
+    // Hard ceiling: never leave a caller waiting on a wedged bridge.
+    deadline = setTimeout(lose, ATTEMPT_TIMEOUT + HEDGE_AFTER * 2);
+
+    launch();
+  });
 }

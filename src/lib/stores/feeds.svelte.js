@@ -6,11 +6,14 @@
 import {
   fetchHomeFeed,
   fetchSection,
+  fetchSectionWire,
   fetchLatest,
   fetchVideos,
   fetchDevTo,
   searchNews,
   resolveNasaVideo,
+  dedupe,
+  interleave,
 } from "$lib/news/api.js";
 
 /* -------------------------------------------------------------------------- */
@@ -153,8 +156,35 @@ export function createSectionFeed(slug) {
       discussion,
       failures: data.failures,
       sources: data.total,
+      reasons: data.reasons ?? [],
+      needsWire: Boolean(data.needsWire),
+      wired: false,
       errors: data.failures ? ["source unavailable"] : [],
     };
+  });
+
+  // Second pass: a thin desk asks the global wire for a top-up, and the copy
+  // already on screen stays put while it arrives. This is a separate, later
+  // step on purpose — see the note in `fetchSection`.
+  let wireToken = 0;
+  $effect(() => {
+    const data = state.data;
+    if (!data || !data.needsWire || data.wired) return;
+    const token = ++wireToken;
+    fetchSectionWire(slug)
+      .then((extra) => {
+        if (token !== wireToken || !extra.length) return;
+        const current = state.data;
+        if (!current) return;
+        const merged = dedupe([...current.articles, ...extra]).sort(
+          (a, b) => b.publishedAt - a.publishedAt,
+        );
+        rememberArticles(merged);
+        state.data = { ...current, articles: merged, wired: true };
+      })
+      .catch(() => {
+        if (token === wireToken && state.data) state.data = { ...state.data, wired: true };
+      });
   });
 
   return { state, reload: load };

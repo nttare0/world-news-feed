@@ -40,6 +40,7 @@
           <li><a href="#/video" class="text-muted-foreground transition-colors hover:text-brand">Video desk</a></li>
           <li><a href="#/search" class="text-muted-foreground transition-colors hover:text-brand">Search the wire</a></li>
           <li><a href="#/about" class="text-muted-foreground transition-colors hover:text-brand">How it works</a></li>
+          <li><a href="#/status" class="text-muted-foreground transition-colors hover:text-brand">Source status</a></li>
         </ul>
       </div>
     </div>

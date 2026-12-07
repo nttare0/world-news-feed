@@ -221,7 +221,12 @@ export async function fetchGdelt({ query = "", section = "world", limit = 24, ti
 
   try {
     const { value, fetchedAt } = await cached(`gdelt:${section}:${terms}:${limit}`, 10 * 60 * 1000, async () => {
-      const payload = await jsonFetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`);
+      // A supplement deserves a supplement's budget: 6 s, not the 12 s a
+      // section's own feeds get. GDELT throttles hard and its index can lag by
+      // weeks, so it must never be the slowest thing on the page.
+      const payload = await jsonFetch(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, {
+        timeout: 6000,
+      });
       if (!Array.isArray(payload?.articles)) throw new Error("News index did not return articles");
       return payload.articles
         .map((/** @type {any} */ item) =>
@@ -611,20 +616,59 @@ export async function fetchSection(slug) {
   if (slug === "technology") tasks.push(fetchHackerNews(10), fetchDevTo(10));
 
   const results = await Promise.allSettled(tasks);
-  const groups = results
-    .filter((result) => result.status === "fulfilled" && result.value.articles.length > 0)
-    .map((result) => /** @type {PromiseFulfilledResult<{ articles: Article[] }>} */ (result).value.articles);
 
-  const failures = results.length - groups.length;
-
-  // The global wire tops the desk up when the publishers are thin.
-  let articles = dedupe(interleave(groups));
-  if (articles.length < 18) {
-    const wire = await fetchGdelt({ section: slug, limit: 40, timespan: "2d" });
-    if (wire.articles.length) articles = dedupe([...articles, ...wire.articles]);
+  /** @type {Article[][]} */
+  const groups = [];
+  const reasons = new Set();
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value.articles.length > 0) {
+      groups.push(result.value.articles);
+    } else if (result.status === "rejected") {
+      const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      reasons.add(summariseFailure(message));
+    }
   }
 
-  return { articles, failures, total: results.length };
+  const failures = results.length - groups.length;
+  let articles = dedupe(interleave(groups));
+
+  // The global wire tops the desk up when the publishers are thin — but it must
+  // never be *awaited into* the critical path. GDELT throttles hard and can sit
+  // on a connection for its whole timeout; before this, a quiet desk waited on
+  // it before rendering anything at all.
+  //
+  // It is started here and resolved by `fetchSectionWire`, so the reader sees
+  // the desk immediately and the wire joins it when (if) it arrives.
+  const needsWire = articles.length < 18;
+
+  return {
+    articles,
+    failures,
+    total: results.length,
+    // Why the desk is short, in words a page can show.
+    reasons: [...reasons],
+    needsWire,
+  };
+}
+
+/**
+ * Turn a transport error into something a reader can act on.
+ * @param {string} message
+ */
+export function summariseFailure(message = "") {
+  if (/429|rate limit/i.test(message)) return "The feed bridge is rate limiting requests.";
+  if (/abort|timeout|deadline/i.test(message)) return "The feed bridge timed out.";
+  if (/50[234]|no feed|failed to fetch/i.test(message)) return "The feed bridge could not be reached.";
+  return message || "A desk did not respond.";
+}
+
+/**
+ * The wire top-up for a short section, fetched *after* the page has rendered.
+ * @param {string} slug
+ */
+export async function fetchSectionWire(slug) {
+  const wire = await fetchGdelt({ section: slug, limit: 40, timespan: "2d" });
+  return wire.articles;
 }
 
 /**
@@ -751,21 +795,33 @@ export async function fetchLatest(perDesk = 12) {
 
   /** @type {Article[][]} */
   const groups = [];
+  /** @type {Set<string>} */
+  const reasons = new Set();
   let failures = 0;
   for (const result of results) {
     if (result.status === "fulfilled" && result.value.articles.length) {
       groups.push(result.value.articles.slice(0, perDesk));
     } else {
       failures += 1;
+      if (result.status === "rejected") {
+        reasons.add(
+          summariseFailure(
+            result.reason instanceof Error ? result.reason.message : String(result.reason),
+          ),
+        );
+      }
     }
   }
 
-  if (!groups.length) throw new Error("The desks did not respond");
+  // Report the real cause. "The desks did not respond" hid a dead bridge for
+  // months, because every desk failed for the same reason and said nothing.
+  if (!groups.length) throw new Error([...reasons][0] ?? "The desks did not respond");
 
   return {
     articles: dedupe(interleave(groups)).sort((a, b) => b.publishedAt - a.publishedAt),
     failures,
     total: results.length,
+    reasons: [...reasons],
     fetchedAt: Date.now(),
   };
 }
