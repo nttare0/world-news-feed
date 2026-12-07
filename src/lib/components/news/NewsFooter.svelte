@@ -1,5 +1,7 @@
 <script>
+  import { Download } from "@lucide/svelte";
   import { SECTIONS } from "$lib/news/sections.js";
+  import { install } from "$lib/pwa.svelte.js";
 
   const year = new Date().getFullYear();
 </script>
@@ -41,6 +43,17 @@
         </ul>
       </div>
     </div>
+
+    <!-- A quiet pointer from every page; the About page carries the full card. -->
+    {#if install.state === "ready"}
+      <div class="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        <Download class="size-3.5 text-brand" />
+        <span>Use Ubuntu News like an app — it opens offline.</span>
+        <a href="#/about" class="font-medium text-foreground underline-offset-2 hover:text-brand hover:underline">
+          How to install
+        </a>
+      </div>
+    {/if}
 
     <div class="hairline mt-10 flex flex-col gap-2 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
       <p>© {year} Ubuntu News. Headlines and photographs belong to their original creators.</p>

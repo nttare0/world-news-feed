@@ -12,6 +12,8 @@ import Search from "../src/routes/Search.svelte";
 import About from "../src/routes/About.svelte";
 import NotFound from "../src/routes/NotFound.svelte";
 import Article from "../src/routes/Article.svelte";
+import Sport from "../src/routes/Sport.svelte";
+import Match from "../src/routes/Match.svelte";
 
 const routes = [
   ["/", Home, {}],
@@ -22,6 +24,8 @@ const routes = [
   ["/about", About, {}],
   ["/nope", NotFound, {}],
   ["/article/x1", Article, { id: "x1" }],
+  ["/sport", Sport, { slug: "premier-league" }],
+  ["/sport/match/401879212", Match, { competition: "premier-league", eventId: "401879212" }],
 ];
 
 const REQUIRED = ["og:title", "og:description", "og:image", "og:site_name", "og:type", "og:url"];

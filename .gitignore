@@ -29,3 +29,6 @@ dist-ssr
 
 .ssr-img
 .seo-check
+
+# PWA scratch renders
+.ssr-install

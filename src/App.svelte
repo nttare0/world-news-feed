@@ -7,7 +7,10 @@
   import Search from "./routes/Search.svelte";
   import About from "./routes/About.svelte";
   import Video from "./routes/Video.svelte";
+  import Sport from "./routes/Sport.svelte";
+  import Match from "./routes/Match.svelte";
   import NotFound from "./routes/NotFound.svelte";
+  import UpdateBanner from "$lib/components/news/UpdateBanner.svelte";
 
   const route = $derived(router.route);
   const page = $derived(resolve(route));
@@ -20,6 +23,14 @@
     if (first === "article" && second) return { name: "article", key: `article:${second}`, id: second };
     if (first === "latest") return { name: "latest", key: "latest" };
     if (first === "video") return { name: "video", key: "video" };
+    if (first === "sport" && second === "match" && current.segments[2])
+      return {
+        name: "match",
+        key: `match:${current.params.get("competition") ?? "premier-league"}:${current.segments[2]}`,
+        competition: current.params.get("competition") ?? "premier-league",
+        eventId: current.segments[2],
+      };
+    if (first === "sport") return { name: "sport", key: `sport:${second ?? ""}`, slug: second ?? "" };
     if (first === "search") return { name: "search", key: `search:${current.params.get("q") ?? ""}`, query: current.params.get("q") ?? "" };
     if (first === "about") return { name: "about", key: "about" };
     return { name: "notfound", key: "notfound" };
@@ -39,9 +50,15 @@
     <Search query={page.query} />
   {:else if page.name === "video"}
     <Video />
+  {:else if page.name === "sport"}
+    <Sport slug={page.slug} />
+  {:else if page.name === "match"}
+    <Match competition={page.competition} eventId={page.eventId} />
   {:else if page.name === "about"}
     <About />
   {:else}
     <NotFound />
   {/if}
 {/key}
+
+<UpdateBanner />

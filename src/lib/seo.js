@@ -45,6 +45,21 @@ export function describeRoute(path = "/", context = {}) {
     };
   }
 
+  if (first === "sport") {
+    if (second === "match") {
+      const name = context.competition ?? "Sport";
+      return {
+        title: `Match centre — ${name}`,
+        description: `Scoreline, goal timeline, cards and team statistics for this ${name} fixture, read live from the provider.`,
+      };
+    }
+    return {
+      title: "Scores, fixtures and league tables — Ubuntu News",
+      description:
+        "Live scores, upcoming fixtures, results, league tables and match detail for football and basketball, with measured API response times.",
+    };
+  }
+
   if (first === "video") {
     return {
       title: "Video desk — Ubuntu News",

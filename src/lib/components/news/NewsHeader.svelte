@@ -78,6 +78,12 @@
 
       <nav class="hidden items-center gap-5 lg:flex" aria-label="Sections">
         <a
+          href="#/sport"
+          class="transition-colors hover:text-foreground"
+        >
+          Scores
+        </a>
+        <a
           href="#/video"
           class="py-1 text-[0.82rem] font-medium transition-colors hover:text-brand {router.route.path ===
           'video'
