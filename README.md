@@ -78,6 +78,28 @@ for 24 hours, and each photo is reused at most once per session.
 
 Daily USD rates from `open.er-api.com` for the strip above the fold.
 
+## Search and link previews
+
+`index.html` carries the default head tags; each page renders
+`<Seo … />` (`src/lib/components/news/Seo.svelte`), which emits exactly one
+canonical set of tags — `og:site_name`, `og:type`, `og:title`,
+`og:description`, `og:url`, `og:image` (+ width/height/alt/locale),
+`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`,
+`<link rel="canonical">` and `<link rel="icon">`.
+
+* Copy for every route lives in `src/lib/seo.js` (`describeRoute()`), with
+  length clamping so titles stay 15–60 chars, descriptions 50–160 and
+  og:description ≤ 200.
+* `public/og-image.png` is a 1200×630 card (~100 KB, well under the 300 KB
+  WhatsApp budget). Regenerate it with `bash scripts/make-og-image.sh`.
+* Article pages use the story's photo for `og:image` only when it is an
+  absolute `https://` URL; otherwise they fall back to the site card.
+
+```bash
+npm run seo-check   # asserts one tag per property, absolute og:image, canonical,
+                    # and title/description lengths across all 8 routes
+```
+
 ## Project layout
 
 ```
@@ -105,6 +127,7 @@ npm run dev        # http://localhost:8080
 npm run build      # static build in dist/
 npm run preview
 npm run render-check   # server-render every route and report failures
+npm run seo-check      # verify head/meta tags for every route
 ```
 
 ## Deploying

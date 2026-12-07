@@ -11,12 +11,15 @@
   import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { navigate } from "$lib/router.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
 
   let { query = "" } = $props();
 
   // `App` re-mounts this component per query, so the query is intentionally captured once.
   // svelte-ignore state_referenced_locally
   const { state: feedState, reload } = createSearch(query);
+  const meta = describeRoute("/search");
   const results = $derived(feedState.data?.articles ?? []);
 
   $effect(() => {
@@ -36,9 +39,11 @@
   const suggestions = ["Kenya", "climate", "artificial intelligence", "elections", "space", "markets"];
 </script>
 
-<svelte:head>
-  <title>{query ? `Search: ${query}` : "Search"} — Ubuntu News</title>
-</svelte:head>
+<Seo
+  path={query ? `/search?q=${encodeURIComponent(query)}` : "/search"}
+  title={meta.title}
+  description={meta.description}
+/>
 
 <NewsHeader />
 

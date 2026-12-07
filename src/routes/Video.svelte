@@ -7,8 +7,11 @@
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createVideoFeed } from "$lib/stores/feeds.svelte.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
 
   const { state: feedState, reload } = createVideoFeed();
+  const meta = describeRoute("/video");
 
   let provider = $state("all");
 
@@ -19,9 +22,7 @@
   const rest = $derived(shown.slice(1));
 </script>
 
-<svelte:head>
-  <title>Video — Ubuntu News</title>
-</svelte:head>
+<Seo path="/video" title={meta.title} description={meta.description} />
 
 <NewsHeader />
 

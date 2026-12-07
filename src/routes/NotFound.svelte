@@ -2,11 +2,15 @@
   import NewsHeader from "$lib/components/news/NewsHeader.svelte";
   import NewsFooter from "$lib/components/news/NewsFooter.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
+  import Seo from "$lib/components/news/Seo.svelte";
+  import { describeRoute } from "$lib/seo.js";
 </script>
 
-<svelte:head>
-  <title>Page not found — Ubuntu News</title>
-</svelte:head>
+<Seo
+  path="/404"
+  title="Page not found — Ubuntu News"
+  description="That page has been spiked. The front page and the latest headlines are both current."
+/>
 
 <NewsHeader />
 
