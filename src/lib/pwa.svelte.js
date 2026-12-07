@@ -117,12 +117,22 @@ export function initInstall() {
     navigator.serviceWorker
       .register("/sw.js", { scope: "/" })
       .then((registration) => {
-        // A waiting worker means a newer build is ready; hand the page control
-        // of that decision to the update banner.
+        // A worker that was already waiting when this page loaded is a fix the
+        // reader has not picked up yet — usually because they were mid-session
+        // when it shipped. Applying it *now*, during load, is safe: nothing has
+        // been typed or scrolled yet. The alternative is a stale worker serving
+        // a stale bug until the tab is closed, which is exactly how a broken
+        // worker outlives its fix.
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          registration.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+
         registration.addEventListener("updatefound", () => {
           const next = registration.installing;
           next?.addEventListener("statechange", () => {
             if (next.state === "installed" && navigator.serviceWorker.controller) {
+              // Found after load: offer it instead of reloading underneath the
+              // reader, who may now be reading an article.
               pendingUpdate.value = true;
             }
           });
@@ -131,6 +141,17 @@ export function initInstall() {
       .catch(() => {
         if (install.state === "idle") install.state = "unsupported";
       });
+  });
+
+  // Once a new worker takes control, reload exactly once so the page runs the
+  // code that matches it. Guarded, because `controllerchange` also fires on the
+  // very first registration when there was no controller before.
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    window.location.reload();
   });
 }
 
