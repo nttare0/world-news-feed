@@ -26,3 +26,5 @@ dist-ssr
 .render-check
 .ssr-tmp
 .ssr2
+
+.ssr-img

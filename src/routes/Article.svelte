@@ -1,5 +1,5 @@
 <script>
-  import { ArrowLeft, ArrowUpRight, Bookmark, Check, Clock, Share2 } from "@lucide/svelte";
+  import { ArrowLeft, ArrowUpRight, Bookmark, Check, Clock, Play, Share2 } from "@lucide/svelte";
   import NewsHeader from "$lib/components/news/NewsHeader.svelte";
   import NewsFooter from "$lib/components/news/NewsFooter.svelte";
   import StoryImage from "$lib/components/news/StoryImage.svelte";
@@ -11,6 +11,7 @@
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { getArticle, cachedArticles } from "$lib/stores/feeds.svelte.js";
   import { creditFor, imageFor, hydrateImages } from "$lib/stores/images.svelte.js";
+  import { playableSource } from "$lib/stores/feeds.svelte.js";
   import { formatDate, formatDateTime, timeAgo } from "$lib/news/format.js";
   import { sectionLabel } from "$lib/news/sections.js";
 
@@ -30,6 +31,20 @@
   });
 
   const photoCredit = $derived(article ? creditFor(article) : null);
+
+  const isVideo = $derived(article?.media === "video" || article?.kind === "video");
+  let videoSrc = $state("");
+  let videoFailed = $state(false);
+
+  async function playVideo() {
+    if (!article) return;
+    const src = article.videoUrl || (await playableSource(article));
+    if (!src) {
+      videoFailed = true;
+      return;
+    }
+    videoSrc = src;
+  }
 
   let copied = $state(false);
   let bookmarked = $state(false);
@@ -162,7 +177,27 @@
         </div>
       </header>
 
-      {#if article.image}
+      {#if isVideo}
+        <figure class="mt-6">
+          {#if videoSrc}
+            <!-- svelte-ignore a11y_media_has_caption -->
+            <video src={videoSrc} poster={article.image} controls playsinline class="aspect-video w-full rounded-sm bg-black"></video>
+          {:else}
+            <button type="button" class="relative block w-full overflow-hidden rounded-sm bg-black" onclick={playVideo}>
+              <img src={article.image} alt={article.title} class="aspect-video w-full object-cover opacity-90" />
+              <span class="absolute inset-0 flex items-center justify-center">
+                <span class="flex size-14 items-center justify-center rounded-full bg-background/90">
+                  <Play class="ml-1 size-6 fill-current" />
+                </span>
+              </span>
+            </button>
+          {/if}
+          <figcaption class="mt-2 text-xs text-muted-foreground">
+            Video: {article.author || article.source} · {article.language || "Open licence"}
+            {#if videoFailed}<span class="text-destructive"> · playback unavailable</span>{/if}
+          </figcaption>
+        </figure>
+      {:else if article.image}
         <figure class="mt-6">
           <StoryImage src={imageFor(article)} alt={article.title} ratio="wide" priority={true} class="rounded-sm" />
           <figcaption class="mt-2 text-xs text-muted-foreground">

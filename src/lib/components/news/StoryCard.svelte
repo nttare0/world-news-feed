@@ -3,6 +3,7 @@
   import { sectionLabel } from "$lib/news/sections.js";
   import StoryImage from "./StoryImage.svelte";
   import { creditFor, imageFor } from "$lib/stores/images.svelte.js";
+  import MediaBadge from "./MediaBadge.svelte";
 
   let {
     article,
@@ -25,7 +26,10 @@
     <a href="#/article/{article.id}" class="block">
       <StoryImage src={photo} alt={article.title} ratio="wide" priority={true} class="rounded-sm" />
       <div class="mt-4">
-        <p class="text-[11px] font-semibold tracking-[0.14em] text-brand uppercase">{kicker}</p>
+        <div class="flex items-center gap-2">
+          <p class="text-[11px] font-semibold tracking-[0.14em] text-brand uppercase">{kicker}</p>
+          <MediaBadge media={article.media} tags={article.tags} readingTime={article.readingTime} />
+        </div>
         <h2
           class="cn-font-heading mt-2 text-3xl leading-[1.12] font-semibold tracking-tight text-balance md:text-[2.6rem]"
         >
@@ -80,7 +84,10 @@
     <a href="#/article/{article.id}" class="flex h-full flex-col">
       <StoryImage src={photo} alt={article.title} ratio="wide" class="rounded-sm" />
       <div class="mt-3 flex flex-1 flex-col">
-        <p class="text-[11px] font-semibold tracking-[0.14em] text-brand uppercase">{kicker}</p>
+        <div class="flex items-center gap-2">
+          <p class="text-[11px] font-semibold tracking-[0.14em] text-brand uppercase">{kicker}</p>
+          <MediaBadge media={article.media} tags={article.tags} readingTime={article.readingTime} />
+        </div>
         <h3
           class="cn-font-heading mt-1.5 text-[1.12rem] leading-snug font-semibold text-balance decoration-brand/40 underline-offset-4 group-hover:underline"
         >

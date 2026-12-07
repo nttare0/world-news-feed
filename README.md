@@ -18,8 +18,9 @@ articles. It now is:
 | Framework | React 18 + TypeScript | Svelte 5, plain JavaScript, `$state` / `$derived` / `$effect` |
 | Components | shadcn/ui (Radix, React) | **shadcn-svelte v1.8.2** sources ported to `.svelte` + JS, on Bits UI primitives |
 | Styling | Tailwind v3 + HSL variables | Tailwind v4 + oklch design tokens, warm "newsroom paper" palette |
-| Content | 12 fake articles in `localStorage` | Live headlines from open news indexes + community sources |
-| Imagery | Bundled stock photos | Resolved live from Wikimedia Commons, with photographer + licence credits |
+| Content | 12 fake articles in `localStorage` | Live headlines from **8 providers** across every section |
+| Imagery | Bundled stock photos | Feed images used as published; gaps filled from Commons + Openverse, credited |
+| Video | none | NASA media library + Wikimedia Commons, played straight from source |
 | Routing | React Router | Dependency-free hash router (`src/lib/router.svelte.js`) |
 | Fonts | system default | Inter (UI) + Newsreader (editorial headings), self-hosted via Fontsource |
 
@@ -28,41 +29,54 @@ component sources and a classic broadsheet hierarchy (masthead → lead → colu
 
 ## Live data
 
-All endpoints are free, key-less and CORS-enabled. They are documented on
+All endpoints are free, key-less and CORS-enabled, and all are documented on
 [public-apis/public-apis](https://github.com/public-apis/public-apis).
 
-| Feed | Used for | Endpoint |
-| --- | --- | --- |
-| Open news index | the wire, section desks, search | `api.gdeltproject.org/api/v2/doc/doc` |
-| Publisher RSS → JSON | section desks (world, politics, business, technology, science, sport, culture, environment) | `api.rss2json.com/v1/api.json` |
-| Spaceflight news | science & space column | `api.spaceflightnewsapi.net/v4/articles/` |
-| Community discussion | technology column, points and comment counts | `hn.algolia.com/api/v1/search` |
-| Reference rates | USD strip above the fold | `open.er-api.com/v6/latest/USD` |
-| **Photography** | every story image, with credit and licence | `commons.wikimedia.org/w/api.php` |
+### Headlines — every desk has several providers
 
-Publisher names are not shown in the interface — sections, timestamps and author
-lines carry the context, and every story still links out to where it was
-published.
+| Desk | Providers |
+| --- | --- |
+| World | Guardian, BBC, Al Jazeera, news index (GDELT) |
+| Politics | Guardian, BBC, Al Jazeera, news index |
+| Business | Guardian, BBC, Al Jazeera, news index |
+| Technology | Guardian, BBC, Hacker News, DEV Community, news index |
+| Science | Guardian, BBC, NASA, Spaceflight News, news index |
+| Sport | Guardian, BBC, news index |
+| Culture | Guardian, BBC, Al Jazeera, news index |
+| Environment | Guardian, BBC, NASA, news index |
 
-### How imagery works
+Results are merged round-robin (`interleave()`) so no single publisher dominates
+the top of a desk, then sorted by publication time. If one provider fails the
+rest still render.
 
-1. A story is kept if its feed ships a usable picture; otherwise the media API
-   supplies one.
-2. `src/lib/news/images.js` searches Commons for `filetype:bitmap <query>` and
-   keeps only landscape photographs ≥ 1000×560 px, filtering out maps, charts,
-   logos, flags and montages, then de-duplicating near-identical frames.
-3. Queries are grouped per section (one request per desk, not per story) and the
-   first few stories on a page also get a headline-specific search via
-   `titleQuery()`.
-4. Results are cached for 24 hours in memory and `sessionStorage`.
-5. Each photo carries `Artist` + `LicenseShortName` from Commons, rendered as a
-   credit under the image and linking to the original file page.
+### Video
 
-If Commons returns nothing, the card falls back to a deterministic tonal
-placeholder — never a broken image or a publisher name.
+| Source | What it gives |
+| --- | --- |
+| NASA Images & Video library | MP4s + posters, resolved lazily from each asset manifest on play |
+| Wikimedia Commons video | WebM/Ogv files with poster frames and licences |
 
-Each feed module is isolated with `Promise.allSettled`, so one failing provider
-renders an inline notice instead of breaking the page.
+### Photography
+
+| Source | Role |
+| --- | --- |
+| Feed image (as published) | Preferred — used byte-for-byte |
+| Wikimedia Commons | First library search, `Artist` + licence in `extmetadata` |
+| Openverse | Backup library aggregating Flickr, Wikimedia and others |
+
+> **Why the feed image is never rewritten:** Guardian image URLs are signed
+> (`?…&s=<signature>`). Changing any parameter — including `width=` — invalidates
+> the signature and the CDN answers 403, which blanked story cards. Signed URLs
+> are now detected (`isUsableImage()`) and used untouched; anything without a
+> usable picture gets a licensed library photo instead.
+
+Library searches are grouped **per section** (one request per desk, not per
+story) with a headline-specific search for the first stories on a page, cached
+for 24 hours, and each photo is reused at most once per session.
+
+### Reference
+
+Daily USD rates from `open.er-api.com` for the strip above the fold.
 
 ## Project layout
 
@@ -71,11 +85,11 @@ src/
   app.css                  Tailwind v4 theme + shadcn-svelte "nova" component styles
   main.js                  mount + theme/router bootstrap
   App.svelte               route switch (keyed per route)
-  routes/                  Home, Section, Article, Latest, Search, About, NotFound
+  routes/                  Home, Section, Article, Latest, Video, Search, About, NotFound
   lib/components/ui/       ported shadcn-svelte components (button, badge, card, input,
                            separator, skeleton, sheet) — plain JS
   lib/components/news/     editorial components (masthead, ticker, cards, images, states)
-  lib/news/                API clients, media search, section metadata, formatting
+  lib/news/                API clients (headlines, video, images), metadata, formatting
   lib/stores/images.svelte.js   fills story imagery from the media API
   lib/stores/              reactive feed containers + article lookup cache
   lib/router.svelte.js     hash router

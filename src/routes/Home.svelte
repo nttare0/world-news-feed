@@ -8,6 +8,7 @@
   import StorySkeleton from "$lib/components/news/StorySkeleton.svelte";
   import FeedNotice from "$lib/components/news/FeedNotice.svelte";
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
+  import VideoRail from "$lib/components/news/VideoRail.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createHomeFeed } from "$lib/stores/feeds.svelte.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
@@ -33,6 +34,8 @@
   const worldMore = $derived(
     world.slice(5).filter((/** @type {any} */ article) => article.url !== lead?.url),
   );
+  const videos = $derived(feed?.videos?.videos ?? []);
+  const devto = $derived(feed?.devto.articles ?? []);
   const markets = $derived(feed?.markets ?? null);
 
   // Ask the media API for pictures for every headline on the page, lead first.
@@ -40,7 +43,7 @@
     if (!feed) return;
     hydrateImages(
       [...world, ...wire, ...politics, ...business, ...technology, ...space],
-      { limit: 26, topN: 3 },
+      { limit: 30, topN: 3 },
     );
   });
 </script>
@@ -166,7 +169,13 @@
           </article>
         {/each}
       </div>
-      {#if technology.length}
+      {#if devto.length}
+        <div class="mt-6 grid gap-6 border-t pt-6 sm:grid-cols-2">
+          {#each devto.slice(0, 2) as article (article.id)}
+            <StoryCard {article} variant="standard" showSummary={false} />
+          {/each}
+        </div>
+      {:else if technology.length}
         <div class="mt-6 grid gap-6 border-t pt-6 sm:grid-cols-2">
           {#each technology.slice(0, 2) as article (article.id)}
             <StoryCard {article} variant="compact" />
@@ -193,6 +202,14 @@
       {/if}
     </section>
   </div>
+
+  <VideoRail
+    videos={videos}
+    loading={feedState.loading}
+    error={feed?.videos?.error ?? ""}
+    onRetry={reload}
+    title="Video desk"
+  />
 
   <!-- More world + the wire -->
   <section class="hairline grid gap-10 border-t py-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
