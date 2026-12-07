@@ -1,0 +1,43 @@
+<script>
+  import { router } from "$lib/router.svelte.js";
+  import Home from "./routes/Home.svelte";
+  import Section from "./routes/Section.svelte";
+  import Article from "./routes/Article.svelte";
+  import Latest from "./routes/Latest.svelte";
+  import Search from "./routes/Search.svelte";
+  import About from "./routes/About.svelte";
+  import NotFound from "./routes/NotFound.svelte";
+
+  const route = $derived(router.route);
+  const page = $derived(resolve(route));
+
+  /** @param {import("$lib/router.svelte.js").Route} current */
+  function resolve(current) {
+    const [first, second] = current.segments;
+    if (!first) return { name: "home", key: "home" };
+    if (first === "section" && second) return { name: "section", key: `section:${second}`, slug: second };
+    if (first === "article" && second) return { name: "article", key: `article:${second}`, id: second };
+    if (first === "latest") return { name: "latest", key: "latest" };
+    if (first === "search") return { name: "search", key: `search:${current.params.get("q") ?? ""}`, query: current.params.get("q") ?? "" };
+    if (first === "about") return { name: "about", key: "about" };
+    return { name: "notfound", key: "notfound" };
+  }
+</script>
+
+{#key page.key}
+  {#if page.name === "home"}
+    <Home />
+  {:else if page.name === "section"}
+    <Section slug={page.slug} />
+  {:else if page.name === "article"}
+    <Article id={page.id} />
+  {:else if page.name === "latest"}
+    <Latest />
+  {:else if page.name === "search"}
+    <Search query={page.query} />
+  {:else if page.name === "about"}
+    <About />
+  {:else}
+    <NotFound />
+  {/if}
+{/key}
