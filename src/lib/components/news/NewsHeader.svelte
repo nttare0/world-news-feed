@@ -52,7 +52,7 @@
       <div class="flex items-center gap-4 text-muted-foreground">
         <span class="inline-flex items-center gap-1.5">
           <span class="size-1.5 rounded-full bg-brand"></span>
-          Live feeds · The Guardian · GDELT · Spaceflight News · HN
+          Live world coverage
         </span>
         <a href="#/latest" class="transition-colors hover:text-foreground">Latest</a>
       </div>

@@ -5,38 +5,47 @@
   import { Separator } from "$lib/components/ui/separator/index.js";
 
   const stack = [
-    { name: "Svelte 5", detail: "Components use runes ($state, $derived, $effect) and plain JavaScript.", href: "https://svelte.dev" },
-    { name: "shadcn-svelte", detail: "Button, Badge, Card, Input, Sheet, Separator and Skeleton are copied into src/lib/components/ui and owned by this repo.", href: "https://shadcn-svelte.com" },
-    { name: "Bits UI", detail: "Accessible primitives (dialog, separator) that power the shadcn-svelte components.", href: "https://bits-ui.com" },
-    { name: "Tailwind CSS v4", detail: "Design tokens live in src/app.css as oklch variables; the newsroom palette is warm paper with an oxblood accent.", href: "https://tailwindcss.com" },
-    { name: "Lucide icons", detail: "Every icon is an inline SVG component — no icon fonts.", href: "https://lucide.dev" },
+    {
+      name: "Svelte 5",
+      detail: "Components use runes ($state, $derived, $effect) and plain JavaScript.",
+      href: "https://svelte.dev",
+    },
+    {
+      name: "shadcn-svelte",
+      detail:
+        "Button, Badge, Card, Input, Sheet, Separator and Skeleton live in src/lib/components/ui and are owned by this repository.",
+      href: "https://shadcn-svelte.com",
+    },
+    {
+      name: "Bits UI",
+      detail: "Accessible primitives (dialog, separator) behind those components.",
+      href: "https://bits-ui.com",
+    },
+    {
+      name: "Tailwind CSS v4",
+      detail:
+        "Design tokens live in src/app.css as oklch variables — warm paper with a single oxblood accent.",
+      href: "https://tailwindcss.com",
+    },
+    {
+      name: "Lucide icons",
+      detail: "Every icon is an inline SVG component — no icon fonts.",
+      href: "https://lucide.dev",
+    },
   ];
 
-  const sources = [
+  const dataTypes = [
     {
-      name: "The Guardian Open Platform",
-      url: "https://open-platform.theguardian.com/",
-      detail: "World, politics, business, technology and science desks, read via the Guardian's public RSS through the rss2json CORS bridge.",
+      title: "Headlines",
+      body: "Gathered continuously from open news indexes and community aggregators. Titles, summaries, timestamps and author lines come from the original feed and are never rewritten.",
     },
     {
-      name: "GDELT DOC 2.0",
-      url: "https://api.gdeltproject.org/api/v2/doc/doc",
-      detail: "A live index of global coverage in 65 languages, used for the wire, ticker and search.",
+      title: "Photographs",
+      body: "Sourced from an open media library under freely reusable licences. Each picture is credited with its photographer and licence under the image, and links to its source file.",
     },
     {
-      name: "Spaceflight News API v4",
-      url: "https://api.spaceflightnewsapi.net/v4/",
-      detail: "Spaceflight and science reporting from NASA, ESA and independent outlets.",
-    },
-    {
-      name: "Hacker News (Algolia)",
-      url: "https://hn.algolia.com/api",
-      detail: "Technology discussion — points and comment counts are shown verbatim.",
-    },
-    {
-      name: "open.er-api.com",
-      url: "https://www.exchangerate-api.com/",
-      detail: "Daily USD reference rates shown in the masthead strip.",
+      title: "Reference figures",
+      body: "Daily currency reference rates for the strip above the fold. Indicative only, not a trading quote.",
     },
   ];
 </script>
@@ -52,19 +61,29 @@
     <p class="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">About</p>
     <h1 class="cn-font-heading mt-1 text-4xl font-semibold tracking-tight">A reading room, not a newsroom.</h1>
     <p class="mt-4 max-w-[62ch] text-[0.95rem] leading-relaxed text-muted-foreground">
-      Ubuntu News collects headlines from public, documented APIs and presents them on one calm
-      front page. We don't write, rewrite or host the journalism. Every story keeps a link back to
-      the publisher, and the publisher gets the traffic and the credit.
+      Ubuntu News collects headlines and photographs from open data sources and presents them on one
+      calm front page. We don't write, rewrite or host the journalism. Every story keeps a link back
+      to where it was published, and every photograph keeps its creator's credit.
     </p>
 
     <div class="mt-8 grid gap-4 sm:grid-cols-3">
-      {#each [{ title: "No registration", body: "No accounts, no tracking pixels, no newsletter wall." }, { title: "No generated text", body: "Headlines and summaries come from the publisher's own feed." }, { title: "Full attribution", body: "Source, domain, author and publication time stay visible." }] as item (item.title)}
+      {#each [{ title: "No registration", body: "No accounts, no tracking pixels, no newsletter wall." }, { title: "No generated text", body: "Headlines and summaries come from the publisher's own feed." }, { title: "Full attribution", body: "Author, section, publication time and photo credit stay visible." }] as item (item.title)}
         <div class="rounded-xl border p-4">
           <h2 class="cn-font-heading text-base font-semibold">{item.title}</h2>
           <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
         </div>
       {/each}
     </div>
+
+    <h2 class="cn-font-heading mt-12 text-2xl font-semibold tracking-tight">Where the data comes from</h2>
+    <ul class="mt-4 grid gap-3 sm:grid-cols-3">
+      {#each dataTypes as item (item.title)}
+        <li class="rounded-xl border p-4">
+          <h3 class="cn-font-heading text-base font-semibold">{item.title}</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+        </li>
+      {/each}
+    </ul>
 
     <h2 class="cn-font-heading mt-12 text-2xl font-semibold tracking-tight">Built with</h2>
     <ul class="mt-4 divide-y">
@@ -78,21 +97,16 @@
 
     <Separator class="my-10" />
 
-    <h2 id="sources" class="cn-font-heading text-2xl font-semibold tracking-tight">Live sources</h2>
-    <p class="mt-1 text-sm text-muted-foreground">
-      Every feed below is free and key-less. If one fails, the page degrades to the feeds that
-      loaded rather than going blank.
-    </p>
-    <ul class="mt-4 grid gap-3 sm:grid-cols-2">
-      {#each sources as source (source.name)}
-        <li class="rounded-xl border p-4">
-          <a href={source.url} target="_blank" rel="noopener noreferrer" class="font-medium hover:text-brand">
-            {source.name}
-          </a>
-          <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{source.detail}</p>
-        </li>
-      {/each}
-    </ul>
+    <div class="rounded-xl border p-5">
+      <h2 class="cn-font-heading text-lg font-semibold">Content and copyright</h2>
+      <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+        Headlines, summaries and photographs belong to their original publishers and photographers.
+        Ubuntu News shows only what each source publishes for syndication, links out to the full
+        article, and credits every photograph. If you are a rights holder and want a story or image
+        removed, the source link beside it identifies the original — removal requests are honoured
+        promptly.
+      </p>
+    </div>
 
     <div class="mt-10 flex flex-wrap gap-2">
       <Button href="#/">Back to the front page</Button>

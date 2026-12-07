@@ -18,7 +18,7 @@
     {/each}
     {#if markets?.updatedAt}
       <span class="ml-auto text-muted-foreground">
-        {formatDate(markets.updatedAt, { day: "numeric", month: "short" })} · open.er-api.com
+        {formatDate(markets.updatedAt, { day: "numeric", month: "short" })} · daily reference
       </span>
     {/if}
   {:else}
