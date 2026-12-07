@@ -7,6 +7,8 @@ import About from "../src/routes/About.svelte";
 import Video from "../src/routes/Video.svelte";
 import NotFound from "../src/routes/NotFound.svelte";
 import Article from "../src/routes/Article.svelte";
+import Sport from "../src/routes/Sport.svelte";
+import Match from "../src/routes/Match.svelte";
 import StoryCard from "../src/lib/components/news/StoryCard.svelte";
 
 const article = {
@@ -25,6 +27,8 @@ const cases = [
   ["About", About, {}],
   ["NotFound", NotFound, {}],
   ["Article", Article, { id: "x1" }],
+  ["Sport", Sport, { slug: "premier-league" }],
+  ["Match", Match, { competition: "premier-league", eventId: "401879212" }],
   ["StoryCard lead", StoryCard, { article, variant: "lead" }],
   ["StoryCard list", StoryCard, { article, variant: "list" }],
 ];

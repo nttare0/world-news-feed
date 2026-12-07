@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./jsconfig.json",
     "render-check": "vite build --ssr scripts/render-check.js --outDir .render-check --logLevel error && node .render-check/render-check.js",
     "seo-check": "vite build --ssr scripts/seo-check.js --outDir .seo-check --logLevel error && node .seo-check/seo-check.js",
-    "test:feeds": "node scripts/feed-check.js"
+    "test:feeds": "node scripts/feed-check.js",
+    "test:sport": "node scripts/sport-check.js"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.1",
