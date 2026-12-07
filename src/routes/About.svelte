@@ -4,6 +4,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import Seo from "$lib/components/news/Seo.svelte";
+  import InstallCard from "$lib/components/news/InstallCard.svelte";
   import { describeRoute } from "$lib/seo.js";
 
   const meta = describeRoute("/about");
@@ -99,7 +100,9 @@
 
     <Separator class="my-10" />
 
-    <div class="rounded-xl border p-5">
+    <InstallCard />
+
+    <div class="mt-4 rounded-xl border p-5">
       <h2 class="cn-font-heading text-lg font-semibold">Content and copyright</h2>
       <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
         Headlines, summaries and photographs belong to their original publishers and photographers.

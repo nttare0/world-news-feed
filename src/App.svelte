@@ -10,6 +10,7 @@
   import Sport from "./routes/Sport.svelte";
   import Match from "./routes/Match.svelte";
   import NotFound from "./routes/NotFound.svelte";
+  import UpdateBanner from "$lib/components/news/UpdateBanner.svelte";
 
   const route = $derived(router.route);
   const page = $derived(resolve(route));
@@ -59,3 +60,5 @@
     <NotFound />
   {/if}
 {/key}
+
+<UpdateBanner />

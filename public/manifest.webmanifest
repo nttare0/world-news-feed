@@ -1,0 +1,59 @@
+{
+  "id": "/",
+  "name": "Ubuntu News — Live world news, photography and video",
+  "short_name": "Ubuntu News",
+  "description": "Live headlines, photography and video from open news indexes across world, politics, business, technology, science and sport.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#fbfaf8",
+  "theme_color": "#fbfaf8",
+  "lang": "en-GB",
+  "dir": "ltr",
+  "categories": ["news", "sports", "magazines"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Sport desk",
+      "short_name": "Sport",
+      "description": "Live scores, fixtures and tables",
+      "url": "/#/sport",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Latest headlines",
+      "short_name": "Latest",
+      "description": "The newest stories across every section",
+      "url": "/#/latest",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Video",
+      "short_name": "Video",
+      "description": "Watch the latest clips",
+      "url": "/#/video",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
