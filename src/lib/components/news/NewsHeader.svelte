@@ -77,6 +77,15 @@
       </div>
 
       <nav class="hidden items-center gap-5 lg:flex" aria-label="Sections">
+        <a
+          href="#/video"
+          class="py-1 text-[0.82rem] font-medium transition-colors hover:text-brand {router.route.path ===
+          'video'
+            ? 'text-brand'
+            : 'text-foreground/80'}"
+        >
+          Video
+        </a>
         {#each SECTIONS.slice(0, 6) as section (section.slug)}
           <a
             href="#/section/{section.slug}"
@@ -173,6 +182,13 @@
           onclick={() => go(ROUTES.latest)}
         >
           Latest headlines
+        </button>
+        <button
+          type="button"
+          class="rounded-md px-3 py-2.5 text-left text-[0.95rem] font-medium hover:bg-muted"
+          onclick={() => go("/video")}
+        >
+          Video desk
         </button>
         <button
           type="button"

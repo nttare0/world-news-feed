@@ -3,7 +3,14 @@
  * Each screen gets a small $state container so components stay declarative.
  */
 
-import { fetchHomeFeed, fetchGuardian, fetchSpaceNews, fetchHackerNews, searchNews, fetchGdelt } from "$lib/news/api.js";
+import {
+  fetchHomeFeed,
+  fetchSection,
+  fetchVideos,
+  fetchDevTo,
+  searchNews,
+  resolveNasaVideo,
+} from "$lib/news/api.js";
 
 /* -------------------------------------------------------------------------- */
 /* Article lookup cache                                                       */
@@ -38,7 +45,7 @@ export function rememberArticles(articles = []) {
   }
   if (!changed) return;
   try {
-    const trimmed = Object.fromEntries([...lookup.entries()].slice(-300));
+    const trimmed = Object.fromEntries([...lookup.entries()].slice(-400));
     sessionStorage.setItem(LOOKUP_KEY, JSON.stringify(trimmed));
   } catch {
     /* ignore */
@@ -50,7 +57,7 @@ export function getArticle(id) {
   return lookup.get(id) ?? null;
 }
 
-/** All cached articles, newest first — used by the Latest page while it loads. */
+/** All cached articles, newest first. */
 export function cachedArticles() {
   return [...lookup.values()].sort((a, b) => b.publishedAt - a.publishedAt);
 }
@@ -106,6 +113,7 @@ export function createHomeFeed() {
       ...feed.wire.articles,
       ...feed.space.articles,
       ...feed.hackerNews.articles,
+      ...feed.devto.articles,
       ...feed.politics.articles,
       ...feed.business.articles,
       ...feed.technology.articles,
@@ -116,7 +124,7 @@ export function createHomeFeed() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Section feed                                                               */
+/* Section feed — several providers per desk                                  */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -124,63 +132,73 @@ export function createHomeFeed() {
  */
 export function createSectionFeed(slug) {
   const { state, load } = createResource(async () => {
-    const [primary, wire, extra] = await Promise.allSettled(
-      slug === "science"
-        ? [fetchSpaceNews(18), fetchGuardian("science"), fetchHackerNews(6)]
-        : [fetchGuardian(slug), fetchGdelt({ section: slug, query: sectionQuery(slug), limit: 30 }), fetchHackerNews(6)],
-    );
+    const data = await fetchSection(slug);
 
-    /** @type {any[]} */
-    let articles = [];
-    /** @type {string[]} */
-    const errors = [];
-
-    if (primary.status === "fulfilled") {
-      articles = [...primary.value.articles];
-    } else {
-      errors.push(primary.reason instanceof Error ? primary.reason.message : "Primary feed failed");
+    // A section's discussion column is community writing (technology) or the
+    // busiest community posts as a fallback elsewhere.
+    let discussion = [];
+    if (slug === "technology" || slug === "science") {
+      try {
+        const dev = await fetchDevTo(6);
+        discussion = dev.articles;
+      } catch {
+        discussion = [];
+      }
     }
 
-    if (wire?.status === "fulfilled") {
-      articles = [...articles, ...wire.value.articles];
-    } else if (wire?.status === "rejected") {
-      errors.push("Global wire unavailable");
-    }
-
-    rememberArticles(articles);
-
-    const seen = new Set();
-    const deduped = articles.filter((article) => {
-      const key = article.url || article.title;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
+    rememberArticles(data.articles);
     return {
-      articles,
-      deduped: deduped.filter((article) => article.kind !== "hn"),
-      discussion: extra.status === "fulfilled" ? extra.value.articles : [],
-      errors,
+      articles: data.articles.filter((article) => article.kind !== "hn" && article.kind !== "dev"),
+      discussion,
+      errors: data.errors,
     };
   });
 
   return { state, reload: load };
 }
 
-/** @param {string} slug */
-function sectionQuery(slug) {
-  const queries = {
-    world: "diplomacy OR conflict OR summit",
-    politics: "election OR parliament OR government",
-    business: "economy OR markets OR inflation",
-    technology: "technology OR artificial intelligence OR chips",
-    science: "research OR discovery OR spaceflight",
-    sport: "match OR tournament OR championship",
-    culture: "film OR music OR exhibition",
-    environment: "climate OR emissions OR wildlife",
-  };
-  return queries[/** @type {keyof queries} */ (slug)] ?? "";
+/* -------------------------------------------------------------------------- */
+/* Video feed                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export function createVideoFeed() {
+  const { state, load } = createResource(async () => {
+    const { videos } = await fetchVideos();
+    // Videos resolve on /article/:id too — remember them in the lookup cache.
+    rememberArticles(
+      videos.map((video) => ({
+        ...video,
+        id: video.id,
+        kind: "video",
+        media: "video",
+        section: video.section,
+        image: video.thumb,
+        summary: video.description,
+        author: video.credit,
+        videoUrl: video.src,
+        publishedAt: video.publishedAt || Date.now(),
+      })),
+    );
+    return videos;
+  });
+
+  return { state, reload: load };
+}
+
+/**
+ * Lazily resolve a NASA video's MP4 when the reader hits play.
+ * @param {any} video
+ */
+export async function playableSource(video) {
+  if (video.src) return video.src;
+  if (!video.manifest) return "";
+  try {
+    const src = await resolveNasaVideo(video.manifest);
+    video.src = src;
+    return src;
+  } catch {
+    return "";
+  }
 }
 
 /* -------------------------------------------------------------------------- */

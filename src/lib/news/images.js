@@ -1,18 +1,23 @@
 /**
- * Story imagery from Wikimedia Commons.
+ * Story imagery from open media libraries.
  *
- * Most news feeds ship no usable image (or a 140px thumbnail). Commons is a
- * free, key-less, CORS-enabled media API, and its `extmetadata` block gives us
- * the photographer and licence, which we surface as a credit under the photo.
+ * Many feeds ship no usable picture (the global wire usually doesn't, and some
+ * CDNs serve signed URLs that break if touched). A story's own feed image is
+ * always preferred and used exactly as published; only when there is none do we
+ * search an open library, where every result carries a creator and a licence so
+ * the picture can be credited.
+ *
+ * Providers: Wikimedia Commons (first choice — everything on it is freely
+ * licensed), then Openverse (aggregates Flickr/Wikimedia and others).
  */
 
-import { jsonFetch } from "./api.js";
+import { jsonFetch, isUsableImage } from "./api.js";
 
-const COMMONS = "https://commons.wikimedia.org/w/api.php";
-const CACHE_PREFIX = "ubuntu-news:img:";
 const TTL = 24 * 60 * 60 * 1000;
 
-/** @type {Map<string, { at: number, value: CommonsImage[] }>} */
+/** @typedef {{ src: string, width: number, height: number, title: string, artist: string, license: string, page: string, provider: string }} LibraryImage */
+
+/** @type {Map<string, { at: number, value: LibraryImage[] }>} */
 const memory = new Map();
 
 /** Titles that are technically images but wrong for a news story. */
@@ -21,6 +26,7 @@ const REJECT = new RegExp(
     "map", "diagram", "chart", "graph", "logo", "flag", "coat[ _]of[ _]arms", "seal",
     "poster", "screenshot", "infographic", "banknote", "stamp", "icon", "sprite",
     "signature", "banner", "montage", "collage", "timeline", "comparison", "table",
+    "plaque", "certificate", "document", "scan",
   ].join("|"),
   "i",
 );
@@ -29,14 +35,14 @@ const STOPWORDS = new Set(
   ("the a an and or of in on at to for from with by as is are was were be been it its this that these those " +
     "after before over under new says say said will would could can may amid into than then there their they " +
     "he she his her we you our your not no but if while about against between during without more most also " +
-    "up out just now today week year years day days first last two three one")
+    "up out just now today week year years day days first last two three one told tells")
     .split(" "),
 );
 
-/** Topical fallback queries, used when a headline yields nothing. */
+/** Topical fallback queries per desk. */
 const SECTION_QUERIES = {
-  world: "world news press conference",
-  politics: "parliament building session",
+  world: "United Nations conference",
+  politics: "parliament building",
   business: "stock exchange trading floor",
   technology: "data centre servers",
   science: "space launch rocket",
@@ -46,19 +52,17 @@ const SECTION_QUERIES = {
   search: "city skyline aerial",
 };
 
-/** @typedef {{ src: string, width: number, height: number, title: string, artist: string, license: string, page: string }} CommonsImage */
-
 /**
  * Turn a headline into a short search phrase (4 meaningful words).
  * @param {string} title
  */
 export function titleQuery(title = "") {
-  const words = String(title)
+  return String(title)
     .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
     .split(/\s+/)
     .filter((word) => word.length > 2 && !STOPWORDS.has(word.toLowerCase()))
-    .slice(0, 4);
-  return words.join(" ");
+    .slice(0, 4)
+    .join(" ");
 }
 
 /** @param {string} section */
@@ -66,14 +70,158 @@ export function sectionQuery(section = "world") {
   return SECTION_QUERIES[/** @type {keyof SECTION_QUERIES} */ (section)] ?? SECTION_QUERIES.world;
 }
 
+/** Does this article already have a picture we can show as-is? */
+export function hasUsableImage(article) {
+  return Boolean(article?.image && isUsableImage(article.image));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Caching                                                                    */
+/* -------------------------------------------------------------------------- */
+
 /**
- * Commons search often returns bursts of near-identical frames from the same
- * photographer. Keep one per title-stem and at most two per artist.
+ * @param {string} key
+ * @param {() => Promise<LibraryImage[]>} loader
+ */
+async function cached(key, loader) {
+  const now = Date.now();
+  const hit = memory.get(key);
+  if (hit && now - hit.at < TTL) return hit.value;
+
+  const storageKey = `ubuntu-news:img:${key}`;
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (now - parsed.at < TTL) {
+        memory.set(key, parsed);
+        return /** @type {LibraryImage[]} */ (parsed.value);
+      }
+    }
+  } catch {
+    /* storage unavailable */
+  }
+
+  const value = await loader();
+  memory.set(key, { at: now, value });
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({ at: now, value }));
+  } catch {
+    /* ignore */
+  }
+  return value;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Providers                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Strip the small amount of HTML library metadata contains. */
+function cleanText(value = "") {
+  return String(value)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Commons search, landscape photographs only.
+ * @param {string} query
+ * @param {number} limit
+ * @returns {Promise<LibraryImage[]>}
+ */
+async function searchCommons(query, limit) {
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    origin: "*",
+    generator: "search",
+    gsrsearch: `filetype:bitmap ${query}`,
+    gsrnamespace: "6",
+    gsrlimit: "14",
+    prop: "imageinfo",
+    iiprop: "url|size|extmetadata",
+    iiurlwidth: "1600",
+    iiextmetadatafilter: "LicenseShortName|Artist",
+  });
+  const payload = await jsonFetch(`https://commons.wikimedia.org/w/api.php?${params}`, {
+    timeout: 15000,
+  });
+  const pages = Object.values(payload?.query?.pages ?? {});
+  return pages
+    .map((/** @type {any} */ page) => {
+      const info = page.imageinfo?.[0];
+      if (!info) return null;
+      return {
+        src: info.thumburl || info.url,
+        width: Number(info.thumbwidth || info.width || 0),
+        height: Number(info.thumbheight || info.height || 0),
+        title: cleanText(String(page.title).replace(/^File:/, "").replace(/\.(jpe?g|png|webp)$/i, "")),
+        artist: cleanText(info.extmetadata?.Artist?.value ?? ""),
+        license: cleanText(info.extmetadata?.LicenseShortName?.value ?? "") || "CC",
+        page: info.descriptionurl ?? "",
+        provider: "Wikimedia Commons",
+      };
+    })
+    .filter((/** @type {LibraryImage | null} */ v) => Boolean(v))
+    .filter(goodShape)
+    .filter((/** @type {LibraryImage} */ v) => !REJECT.test(v.title))
+    .sort((/** @type {LibraryImage} */ a, /** @type {LibraryImage} */ b) => b.width * b.height - a.width * a.height)
+    .filter(diverse())
+    .slice(0, limit);
+}
+
+/**
+ * Openverse aggregate search — a second opinion when Commons has nothing.
+ * @param {string} query
+ * @param {number} limit
+ * @returns {Promise<LibraryImage[]>}
+ */
+async function searchOpenverse(query, limit) {
+  const params = new URLSearchParams({
+    q: query,
+    page_size: "20",
+    license_type: "all-cc",
+    mature: "false",
+  });
+  const payload = await jsonFetch(`https://api.openverse.org/v1/images/?${params}`, {
+    timeout: 15000,
+  });
+  const results = payload?.results ?? [];
+  return results
+    .map((/** @type {any} */ item) => ({
+      src: item.url,
+      width: Number(item.width ?? 0),
+      height: Number(item.height ?? 0),
+      title: cleanText(item.title ?? ""),
+      artist: cleanText(item.creator ?? ""),
+      license: String(item.license ?? "cc").toUpperCase() + (item.license_version ? ` ${item.license_version}` : ""),
+      page: item.foreign_landing_url || item.detail_url || "",
+      provider: "Openverse",
+    }))
+    .filter((/** @type {LibraryImage} */ v) => Boolean(v.src))
+    .filter(goodShape)
+    .filter((/** @type {LibraryImage} */ v) => !REJECT.test(v.title))
+    .sort((/** @type {LibraryImage} */ a, /** @type {LibraryImage} */ b) => b.width * b.height - a.width * a.height)
+    .filter(diverse())
+    .slice(0, limit);
+}
+
+/** Landscape, big enough for a card, sane aspect ratio. */
+function goodShape(/** @type {LibraryImage} */ image) {
+  if (image.width < 900 || image.height < 500) return false;
+  const ratio = image.width / Math.max(1, image.height);
+  return ratio >= 1.15 && ratio <= 2.6;
+}
+
+/**
+ * Commons search often returns bursts of near-identical frames from one
+ * photographer. Keep one per title stem, at most two per artist.
  */
 function diverse() {
   const seenStems = new Set();
   const perArtist = new Map();
-  return (/** @type {CommonsImage} */ image) => {
+  return (/** @type {LibraryImage} */ image) => {
     const stem = image.title
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, " ")
@@ -81,8 +229,8 @@ function diverse() {
       .filter(Boolean)
       .slice(0, 3)
       .join(" ");
-    if (seenStems.has(stem)) return false;
-    seenStems.add(stem);
+    if (stem && seenStems.has(stem)) return false;
+    if (stem) seenStems.add(stem);
 
     const artist = (image.artist || "unknown").toLowerCase();
     const count = perArtist.get(artist) ?? 0;
@@ -92,93 +240,37 @@ function diverse() {
   };
 }
 
-/** Strip the small amount of HTML Commons returns inside metadata values. */
-function cleanText(value = "") {
-  return String(value)
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 /**
- * Search Commons for landscape photographs.
+ * Search every provider and merge them, Commons first.
  * @param {string} query
- * @param {{ limit?: number }} [options]
- * @returns {Promise<CommonsImage[]>}
+ * @param {number} [limit]
+ * @returns {Promise<LibraryImage[]>}
  */
-export async function searchCommons(query, { limit = 8 } = {}) {
-  const phrase = query.trim();
+export async function searchImages(query, limit = 8) {
+  const phrase = String(query).trim();
   if (!phrase) return [];
 
-  const key = phrase.toLowerCase();
-  const now = Date.now();
-  const hit = memory.get(key);
-  if (hit && now - hit.at < TTL) return hit.value;
+  return cached(`${phrase.toLowerCase()}:${limit}`, async () => {
+    const results = await Promise.allSettled([
+      searchCommons(phrase, limit),
+      searchOpenverse(phrase, limit),
+    ]);
 
-  const storageKey = CACHE_PREFIX + key;
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (now - parsed.at < TTL) {
-        memory.set(key, parsed);
-        return parsed.value;
+    const seen = new Set();
+    /** @type {LibraryImage[]} */
+    const merged = [];
+    // Commons results first, then Openverse as backup.
+    for (const result of results) {
+      if (result.status !== "fulfilled") continue;
+      for (const image of result.value) {
+        if (seen.has(image.src)) continue;
+        seen.add(image.src);
+        merged.push(image);
       }
     }
-  } catch {
-    /* storage may be unavailable */
-  }
-
-  const params = new URLSearchParams({
-    action: "query",
-    format: "json",
-    origin: "*",
-    generator: "search",
-    gsrsearch: `filetype:bitmap ${phrase}`,
-    gsrnamespace: "6",
-    gsrlimit: "12",
-    prop: "imageinfo",
-    iiprop: "url|size|extmetadata",
-    iiurlwidth: "1600",
-    iiextmetadatafilter: "LicenseShortName|Artist",
+    return merged;
   });
-
-  const payload = await jsonFetch(`${COMMONS}?${params}`, { timeout: 15000 });
-  const pages = Object.values(payload?.query?.pages ?? {});
-
-  /** @type {CommonsImage[]} */
-  const images = pages
-    .map((/** @type {any} */ page) => {
-      const info = page.imageinfo?.[0];
-      if (!info) return null;
-      const width = Number(info.thumbwidth || info.width || 0);
-      const height = Number(info.thumbheight || info.height || 0);
-      return {
-        src: info.thumburl || info.url,
-        width,
-        height,
-        title: cleanText(String(page.title).replace(/^File:/, "").replace(/\.(jpe?g|png|webp)$/i, "")),
-        artist: cleanText(info.extmetadata?.Artist?.value ?? ""),
-        license: cleanText(info.extmetadata?.LicenseShortName?.value ?? ""),
-        page: info.descriptionurl ?? "",
-      };
-    })
-    .filter((/** @type {CommonsImage | null} */ image) => Boolean(image))
-    .filter((/** @type {CommonsImage} */ image) => image.width >= 1000 && image.height >= 560)
-    .filter((/** @type {CommonsImage} */ image) => {
-      const ratio = image.width / Math.max(1, image.height);
-      return ratio >= 1.15 && ratio <= 2.6;
-    })
-    .filter((/** @type {CommonsImage} */ image) => !REJECT.test(image.title))
-    .sort((/** @type {CommonsImage} */ a, /** @type {CommonsImage} */ b) => b.width * b.height - a.width * a.height)
-    .filter(diverse())
-    .slice(0, limit);
-
-  memory.set(key, { at: now, value: images });
-  try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ at: now, value: images }));
-  } catch {
-    /* quota — ignore */
-  }
-  return images;
 }
+
+/** Backwards-compatible alias. */
+export const searchCommonsOnly = searchCommons;

@@ -1,12 +1,17 @@
 /**
- * Fills in story imagery from the media API for headlines whose feed carries
- * no picture (the wire and community feeds mostly don't).
+ * Fills in story imagery for headlines whose feed carries no usable picture.
  *
- * Requests are grouped per section — one Commons search per desk rather than one
- * per story — and each image is used only once per session.
+ * Rules:
+ *  1. A feed image is used exactly as published — never rewritten. (Guardian's
+ *     CDN URLs are signed; changing `width=` breaks the signature and the image
+ *     403s, which is what previously blanked the cards.)
+ *  2. Otherwise the media APIs are searched, grouped per section — one request
+ *     per desk instead of one per story.
+ *  3. The first stories on a page also get a headline-specific search.
+ *  4. Every library photo is credited and reused at most once per session.
  */
 
-import { searchCommons, sectionQuery, titleQuery } from "$lib/news/images.js";
+import { hasUsableImage, searchImages, sectionQuery, titleQuery } from "$lib/news/images.js";
 
 /** Resolved imagery, keyed by article id. Reactive so cards update themselves. */
 export const imageCache = $state({});
@@ -16,44 +21,48 @@ const requested = new Set();
 const used = new Set();
 
 /**
- * @param {{ id: string, image?: string, section?: string }} article
+ * Best image for an article: the feed's own picture, else a library result.
+ * @param {{ id: string, image?: string }} article
  */
 export function imageFor(article) {
-  return imageCache[article.id]?.src || article.image || "";
+  if (hasUsableImage(article)) return article.image;
+  return imageCache[article.id]?.src || "";
 }
 
 /**
- * @param {{ id: string }} article
+ * Credit for the picture actually shown (null when using the feed image).
+ * @param {{ id: string, image?: string }} article
  */
 export function creditFor(article) {
+  if (hasUsableImage(article)) return null;
   return imageCache[article.id]?.credit ?? null;
 }
 
 /**
  * @param {string} id
- * @param {import("$lib/news/images.js").CommonsImage} image
+ * @param {import("$lib/news/images.js").LibraryImage} image
  */
 function assign(id, image) {
   imageCache[id] = {
     src: image.src,
     credit: {
-      artist: image.artist || "Wikimedia Commons contributor",
+      artist: image.artist || image.provider,
       license: image.license || "CC",
       page: image.page,
+      provider: image.provider,
     },
   };
 }
 
 /**
- * Ensure every listed story has a picture. Safe to call repeatedly — already
- * requested stories and already used images are skipped.
+ * Ensure every listed story has a picture. Safe to call repeatedly.
  *
  * @param {any[]} articles
  * @param {{ limit?: number, topN?: number }} [options]
  */
 export async function hydrateImages(articles = [], { limit = 18, topN = 2 } = {}) {
   const targets = articles
-    .filter((article) => article?.id && !article.image && !requested.has(article.id))
+    .filter((article) => article?.id && !hasUsableImage(article) && !requested.has(article.id))
     .slice(0, limit);
   if (!targets.length) return;
 
@@ -69,10 +78,10 @@ export async function hydrateImages(articles = [], { limit = 18, topN = 2 } = {}
 
   await Promise.all(
     [...bySection.entries()].map(async ([section, list]) => {
-      /** @type {import("$lib/news/images.js").CommonsImage[]} */
+      /** @type {import("$lib/news/images.js").LibraryImage[]} */
       let pool = [];
       try {
-        pool = await searchCommons(sectionQuery(section), { limit: Math.min(10, list.length + 3) });
+        pool = await searchImages(sectionQuery(section), Math.min(12, list.length + 4));
       } catch {
         pool = [];
       }
@@ -87,10 +96,10 @@ export async function hydrateImages(articles = [], { limit = 18, topN = 2 } = {}
         cursor += 1;
       }
 
-      // The first few stories matter most, so give them a headline-specific search.
+      // The stories above the fold matter most, so give them a targeted search.
       for (const article of list.slice(0, topN)) {
         try {
-          const [best] = await searchCommons(titleQuery(article.title), { limit: 4 });
+          const [best] = await searchImages(titleQuery(article.title), 4);
           if (best && !used.has(best.src)) {
             used.add(best.src);
             assign(article.id, best);
