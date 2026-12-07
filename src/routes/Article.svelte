@@ -180,14 +180,14 @@
             Continue reading on {article.source}
             <ArrowUpRight class="size-4" />
           </Button>
-          {#if article.kind === "hn" && article.comments}
+          {#if article.kind === "hn" && article.comments && article.url.includes("item?id=")}
             <Button
               variant="outline"
-              href="https://news.ycombinator.com/item?id={article.url.split('id=')[1] ?? ''}"
+              href={article.url}
               target="_blank"
               rel="noopener noreferrer"
             >
-              {article.comments} comments on HN
+              {article.comments} comments on Hacker News
             </Button>
           {/if}
         </div>

@@ -46,7 +46,7 @@
           <li><a href="#/search" class="text-muted-foreground transition-colors hover:text-brand">Search the wire</a></li>
           <li><a href="#/about" class="text-muted-foreground transition-colors hover:text-brand">How it works</a></li>
           <li>
-            <a href="#/about#sources" class="text-muted-foreground transition-colors hover:text-brand">Sources &amp; credits</a>
+            <a href="#/about" class="text-muted-foreground transition-colors hover:text-brand">Sources &amp; credits</a>
           </li>
         </ul>
       </div>
