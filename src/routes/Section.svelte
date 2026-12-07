@@ -23,7 +23,7 @@
   const { state: feedState, reload } = createSectionFeed(slug);
 
   const data = $derived(feedState.data);
-  const articles = $derived(data?.deduped ?? []);
+  const articles = $derived(data?.articles ?? []);
   const discussion = $derived(data?.discussion ?? []);
   const lead = $derived(articles[0] ?? null);
   const rest = $derived(articles.slice(1));
@@ -102,16 +102,26 @@
           </ul>
         </div>
 
-        {#if data?.errors?.length}
+        {#if data?.failures}
           <div class="mt-6">
-            <FeedNotice compact message="Some sources are unavailable — showing what loaded." onRetry={reload} />
+            <FeedNotice
+              compact
+              message="{data.failures} of {data.sources} desks did not respond — showing the rest."
+              onRetry={reload}
+            />
           </div>
         {/if}
       </aside>
     </div>
   {:else}
     <div class="py-10">
-      <FeedNotice message={feedState.error || "No stories were returned for this section."} onRetry={reload} />
+      <FeedNotice
+        tone={feedState.error ? "error" : "info"}
+        message={feedState.error
+          ? "This desk could not be reached — the feeds did not respond. Retry to try again."
+          : `${section.label} has no new stories in the last two days.`}
+        onRetry={reload}
+      />
     </div>
   {/if}
 </main>

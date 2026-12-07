@@ -6,6 +6,7 @@
 import {
   fetchHomeFeed,
   fetchSection,
+  fetchLatest,
   fetchVideos,
   fetchDevTo,
   searchNews,
@@ -16,7 +17,7 @@ import {
 /* Article lookup cache                                                       */
 /* -------------------------------------------------------------------------- */
 
-const LOOKUP_KEY = "ubuntu-news:v1:articles";
+const LOOKUP_KEY = "ubuntu-news:v2:articles";
 
 /** @type {Map<string, any>} */
 const lookup = new Map();
@@ -124,7 +125,7 @@ export function createHomeFeed() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Section feed — several providers per desk                                  */
+/* Section feed — several publishers per desk                                 */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -150,10 +151,25 @@ export function createSectionFeed(slug) {
     return {
       articles: data.articles.filter((article) => article.kind !== "hn" && article.kind !== "dev"),
       discussion,
-      errors: data.errors,
+      failures: data.failures,
+      sources: data.total,
+      errors: data.failures ? ["source unavailable"] : [],
     };
   });
 
+  return { state, reload: load };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Latest — every desk, newest first                                          */
+/* -------------------------------------------------------------------------- */
+
+export function createLatestFeed() {
+  const { state, load } = createResource(async () => {
+    const data = await fetchLatest();
+    rememberArticles(data.articles);
+    return data;
+  });
   return { state, reload: load };
 }
 
@@ -164,7 +180,6 @@ export function createSectionFeed(slug) {
 export function createVideoFeed() {
   const { state, load } = createResource(async () => {
     const { videos } = await fetchVideos();
-    // Videos resolve on /article/:id too — remember them in the lookup cache.
     rememberArticles(
       videos.map((video) => ({
         ...video,

@@ -7,20 +7,20 @@
   import FeedNotice from "$lib/components/news/FeedNotice.svelte";
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
-  import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
+  import { createLatestFeed } from "$lib/stores/feeds.svelte.js";
   import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
   import Seo from "$lib/components/news/Seo.svelte";
   import { describeRoute } from "$lib/seo.js";
 
-  const { state: feedState, reload } = createSectionFeed("world");
+  const { state: feedState, reload } = createLatestFeed();
   const meta = describeRoute("/latest");
 
   let filter = $state("all");
   let visible = $state(12);
 
   const data = $derived(feedState.data);
-  const all = $derived(data?.deduped ?? []);
+  const all = $derived(data?.articles ?? []);
   const filtered = $derived(
     filter === "all" ? all : all.filter((/** @type {any} */ article) => article.section === filter),
   );
@@ -47,7 +47,7 @@
       <p class="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Chronological</p>
       <h1 class="cn-font-heading mt-1 text-4xl font-semibold tracking-tight">Latest headlines</h1>
       <p class="mt-1 max-w-[56ch] text-sm text-muted-foreground">
-        Every story currently in the reading list, newest first — refreshed as the wire updates.
+        Every desk on this site in one column, newest first — refreshed as the wire updates.
       </p>
     </div>
     <div class="flex items-center gap-3">
@@ -80,6 +80,15 @@
       {/each}
     </div>
   {:else if shown.length}
+    {#if data?.failures}
+      <div class="pt-4">
+        <FeedNotice
+          compact
+          message="{data.failures} of {data.total} desks did not respond — showing the rest."
+          onRetry={reload}
+        />
+      </div>
+    {/if}
     <div class="grid gap-8 py-6 sm:grid-cols-2 lg:grid-cols-3">
       {#each shown as article (article.id)}
         <StoryCard {article} variant="standard" />
@@ -94,7 +103,13 @@
     {/if}
   {:else}
     <div class="py-10">
-      <FeedNotice message={feedState.error || "No stories available right now."} onRetry={reload} />
+      <FeedNotice
+        tone={feedState.error ? "error" : "info"}
+        message={feedState.error
+          ? "The news feeds could not be reached. Check your connection and retry."
+          : "No stories have been published in this view yet."}
+        onRetry={reload}
+      />
     </div>
   {/if}
 </main>
