@@ -10,7 +10,8 @@
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { getArticle, cachedArticles } from "$lib/stores/feeds.svelte.js";
-  import { formatDateTime, timeAgo } from "$lib/news/format.js";
+  import { creditFor, imageFor, hydrateImages } from "$lib/stores/images.svelte.js";
+  import { formatDate, formatDateTime, timeAgo } from "$lib/news/format.js";
   import { sectionLabel } from "$lib/news/sections.js";
 
   let { id = "" } = $props();
@@ -23,6 +24,12 @@
           .slice(0, 3)
       : [],
   );
+
+  $effect(() => {
+    if (article) hydrateImages([article], { limit: 1, topN: 1 });
+  });
+
+  const photoCredit = $derived(article ? creditFor(article) : null);
 
   let copied = $state(false);
   let bookmarked = $state(false);
@@ -110,9 +117,8 @@
       <header>
         <div class="flex flex-wrap items-center gap-2">
           <Badge variant="brand">{sectionLabel(article.section) || "News"}</Badge>
-          <Badge variant="outline">{article.source}</Badge>
-          {#if article.country}
-            <Badge variant="ghost">{article.country}</Badge>
+          {#if article.language}
+            <Badge variant="ghost">{article.language}</Badge>
           {/if}
         </div>
 
@@ -133,7 +139,6 @@
             {#if article.author}
               <span>By {article.author}</span>
             {/if}
-            <span>Published by {article.source}</span>
             <span>· {timeAgo(article.publishedAt)} ago</span>
           </div>
           <div class="flex items-center gap-1">
@@ -159,9 +164,16 @@
 
       {#if article.image}
         <figure class="mt-6">
-          <StoryImage src={article.image} alt={article.title} source={article.source} ratio="wide" priority={true} class="rounded-sm" />
+          <StoryImage src={imageFor(article)} alt={article.title} ratio="wide" priority={true} class="rounded-sm" />
           <figcaption class="mt-2 text-xs text-muted-foreground">
-            Image courtesy of {article.source}. Ubuntu News links to the original article.
+            {#if photoCredit}
+              Photo: {photoCredit.artist} · {photoCredit.license} · via
+              <a href={photoCredit.page} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-brand">
+                Wikimedia Commons
+              </a>
+            {:else}
+              Illustration: Ubuntu News
+            {/if}
           </figcaption>
         </figure>
       {/if}
@@ -171,13 +183,12 @@
           Read the full story at the source
         </p>
         <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Ubuntu News is an aggregator: the reporting belongs to {article.source}. Continue on{" "}
-          {article.domain} to read the complete article, see the photographer's credit and support
-          the newsroom that produced it.
+          Ubuntu News is a reading room: the reporting belongs to its original publisher. Open the
+          full article to read it in context and support the newsroom that produced it.
         </p>
         <div class="mt-4 flex flex-wrap items-center gap-2">
           <Button href={article.url} target="_blank" rel="noopener noreferrer">
-            Continue reading on {article.source}
+            Continue reading the full story
             <ArrowUpRight class="size-4" />
           </Button>
           {#if article.kind === "hn" && article.comments && article.url.includes("item?id=")}
@@ -187,7 +198,7 @@
               target="_blank"
               rel="noopener noreferrer"
             >
-              {article.comments} comments on Hacker News
+              Join the {article.comments} comment discussion
             </Button>
           {/if}
         </div>
@@ -197,12 +208,12 @@
 
       <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
         <div>
-          <dt class="text-[11px] tracking-wide text-muted-foreground uppercase">Publisher</dt>
-          <dd class="mt-0.5 font-medium">{article.source}</dd>
+          <dt class="text-[11px] tracking-wide text-muted-foreground uppercase">Published</dt>
+          <dd class="mt-0.5 font-medium">{formatDate(article.publishedAt, { day: "numeric", month: "short" })}</dd>
         </div>
         <div>
-          <dt class="text-[11px] tracking-wide text-muted-foreground uppercase">Domain</dt>
-          <dd class="mt-0.5 truncate font-medium">{article.domain || "—"}</dd>
+          <dt class="text-[11px] tracking-wide text-muted-foreground uppercase">Wire</dt>
+          <dd class="mt-0.5 font-medium">{article.kind === "hn" ? "Discussion" : "News index"}</dd>
         </div>
         <div>
           <dt class="text-[11px] tracking-wide text-muted-foreground uppercase">Section</dt>

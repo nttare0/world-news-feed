@@ -10,7 +10,9 @@
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createHomeFeed } from "$lib/stores/feeds.svelte.js";
+  import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { timeAgo } from "$lib/news/format.js";
+  import { sectionLabel } from "$lib/news/sections.js";
 
   const { state: feedState, reload } = createHomeFeed();
 
@@ -32,6 +34,15 @@
     world.slice(5).filter((/** @type {any} */ article) => article.url !== lead?.url),
   );
   const markets = $derived(feed?.markets ?? null);
+
+  // Ask the media API for pictures for every headline on the page, lead first.
+  $effect(() => {
+    if (!feed) return;
+    hydrateImages(
+      [...world, ...wire, ...politics, ...business, ...technology, ...space],
+      { limit: 26, topN: 3 },
+    );
+  });
 </script>
 
 <svelte:head>
@@ -69,7 +80,7 @@
     </div>
 
     <aside class="min-w-0 border-t pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-      <SectionHeading title="The latest wire" eyebrow="GDELT · 24h" href="#/latest" linkLabel="Full wire" />
+      <SectionHeading title="The latest wire" eyebrow="Last 24 hours" href="#/latest" linkLabel="Full wire" />
       <div class="divide-y">
         {#if earlyWire.length}
           {#each earlyWire as article (article.id)}
@@ -133,7 +144,7 @@
   <!-- Technology + Science -->
   <div class="hairline grid gap-10 border-t py-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
     <section class="min-w-0">
-      <SectionHeading title="Technology" eyebrow="Hacker News" href="#/section/technology" />
+      <SectionHeading title="Technology" eyebrow="Discussion" href="#/section/technology" />
       <div class="mt-4 divide-y">
         {#each hackerNews.slice(0, 6) as article (article.id)}
           <article class="group flex items-start gap-3 py-3">
@@ -149,7 +160,7 @@
                 </h3>
               </a>
               <p class="mt-0.5 text-xs text-muted-foreground">
-                {article.domain} · {article.comments} comments · {timeAgo(article.publishedAt)} ago
+                {article.comments} comments · {timeAgo(article.publishedAt)} ago
               </p>
             </div>
           </article>
@@ -165,7 +176,7 @@
     </section>
 
     <section class="min-w-0">
-      <SectionHeading title="Science & space" eyebrow="Spaceflight News" href="#/section/science" />
+      <SectionHeading title="Science & space" eyebrow="Research" href="#/section/science" />
       {#if space.length}
         <div class="mt-4">
           <StoryCard article={space[0]} variant="standard" showSummary={false} />
@@ -208,7 +219,7 @@
                 </p>
               </a>
               <p class="mt-0.5 text-[11px] text-muted-foreground uppercase">
-                {article.source}{#if article.country} · {article.country}{/if} · {timeAgo(article.publishedAt)}
+                {sectionLabel(article.section)} · {timeAgo(article.publishedAt)}
               </p>
             </div>
           </li>
@@ -222,10 +233,10 @@
     <div>
       <h2 class="cn-font-heading text-2xl font-semibold tracking-tight">How this front page is built</h2>
       <p class="mt-3 max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
-        Ubuntu News is a live reading room, not a newsroom. Every headline is pulled directly from
-        public, documented APIs — The Guardian Open Platform, the GDELT global news index,
-        Spaceflight News and Hacker News — and each story links straight to its publisher. Nothing
-        is generated or paraphrased, and nothing is republished in full.
+        Ubuntu News is a live reading room, not a newsroom. Headlines are gathered continuously from
+        open news indexes and community sources, and photographs are supplied by an open media
+        library. Nothing is generated or paraphrased, nothing is republished in full, and every
+        story links straight to where it was published.
       </p>
       <div class="mt-5 flex flex-wrap gap-2">
         <Button variant="outline" size="sm" href="#/about">How it works</Button>

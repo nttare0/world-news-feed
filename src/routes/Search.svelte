@@ -8,6 +8,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { createSearch } from "$lib/stores/feeds.svelte.js";
+  import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { navigate } from "$lib/router.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
 
@@ -17,6 +18,10 @@
   // svelte-ignore state_referenced_locally
   const { state: feedState, reload } = createSearch(query);
   const results = $derived(feedState.data?.articles ?? []);
+
+  $effect(() => {
+    if (results.length) hydrateImages(results, { limit: 12, topN: 2 });
+  });
 
   // svelte-ignore state_referenced_locally
   let draft = $state(query);
@@ -44,8 +49,8 @@
       What's happening in the world?
     </h1>
     <p class="mt-2 text-sm text-muted-foreground">
-      Queries run against the GDELT global news index (last seven days, 65 languages) and Hacker
-      News.
+      Queries run against a live global news index covering the last seven days in 65 languages,
+      plus community discussion.
     </p>
 
     <form class="mt-5 flex gap-2" onsubmit={submit} role="search">
@@ -94,7 +99,7 @@
         <div class="mt-6 space-y-4">
           <FeedNotice
             message={feedState.error ||
-              "Nothing matched that query. GDELT only indexes the last few months of coverage — try a broader phrase."}
+              "Nothing matched that query. The index only covers recent coverage — try a broader phrase."}
             onRetry={reload}
           />
           <div class="flex flex-wrap gap-1.5">

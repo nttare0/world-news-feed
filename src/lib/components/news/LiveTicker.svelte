@@ -1,5 +1,6 @@
 <script>
   import { timeAgo } from "$lib/news/format.js";
+  import { sectionLabel } from "$lib/news/sections.js";
 
   let { articles = [], label = "Live wire" } = $props();
 
@@ -20,7 +21,7 @@
               href="#/article/{article.id}"
               class="flex shrink-0 items-center gap-2 text-[0.8rem] whitespace-nowrap hover:underline"
             >
-              <span class="text-[11px] uppercase opacity-55">{article.source}</span>
+              <span class="text-[11px] uppercase opacity-55">{sectionLabel(article.section)}</span>
               <span class="max-w-[42ch] truncate">{article.title}</span>
               <span class="text-[11px] opacity-55">{timeAgo(article.publishedAt)}</span>
             </a>

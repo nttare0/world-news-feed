@@ -8,6 +8,7 @@
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
+  import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
 
   const { state: feedState, reload } = createSectionFeed("world");
@@ -21,6 +22,10 @@
     filter === "all" ? all : all.filter((/** @type {any} */ article) => article.section === filter),
   );
   const shown = $derived(filtered.slice(0, visible));
+
+  $effect(() => {
+    if (shown.length) hydrateImages(shown, { limit: 18, topN: 0 });
+  });
 
   const filters = $derived([
     { slug: "all", label: "All" },

@@ -9,6 +9,7 @@
   import LiveStatus from "$lib/components/news/LiveStatus.svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { createSectionFeed } from "$lib/stores/feeds.svelte.js";
+  import { hydrateImages } from "$lib/stores/images.svelte.js";
   import { SECTIONS } from "$lib/news/sections.js";
 
   let { slug = "world" } = $props();
@@ -23,6 +24,10 @@
   const discussion = $derived(data?.discussion ?? []);
   const lead = $derived(articles[0] ?? null);
   const rest = $derived(articles.slice(1));
+
+  $effect(() => {
+    if (articles.length) hydrateImages(articles, { limit: 22, topN: 2 });
+  });
 </script>
 
 <svelte:head>
@@ -68,7 +73,7 @@
 
       <aside class="min-w-0 lg:border-l lg:pl-8">
         {#if discussion.length}
-          <SectionHeading title="In discussion" eyebrow="Hacker News" />
+          <SectionHeading title="In discussion" eyebrow="Community" />
           <div class="mt-3 divide-y">
             {#each discussion.slice(0, 8) as article (article.id)}
               <article class="group py-3">
